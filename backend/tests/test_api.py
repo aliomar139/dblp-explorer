@@ -55,11 +55,11 @@ class IntelligenceAPI(TestCase):
 
         # Topics Fixtures
         c.execute('CREATE TABLE topics(topic_id BIGINT PRIMARY KEY, topic_name VARCHAR, category VARCHAR, description VARCHAR, first_seen_year INT, latest_activity_year INT, publication_count BIGINT, growth_rate FLOAT)')
-        c.execute("INSERT INTO topics VALUES (1, 'Artificial Intelligence', 'AI & ML', 'Core intelligent systems', 2000, 2025, 10, 150.0), (2, 'Computer Vision', 'AI & ML', 'Visual recognition', 2005, 2025, 8, 80.0)")
+        c.execute("INSERT INTO topics VALUES (2, 'Computer Vision', 'AI & ML', 'Visual recognition', 2005, 2025, 8, 80.0), (1, 'Artificial Intelligence', 'AI & ML', 'Core intelligent systems', 2000, 2025, 10, 150.0)")
         c.execute('CREATE TABLE topic_keywords(topic_id BIGINT, keyword VARCHAR, weight FLOAT)')
         c.execute("INSERT INTO topic_keywords VALUES (1, 'neural', 1.0), (2, 'vision', 1.0)")
         c.execute('CREATE TABLE publication_topics(publication_id BIGINT, topic_id BIGINT, confidence_score FLOAT)')
-        c.execute("INSERT INTO publication_topics VALUES (1, 1, 0.9), (3, 2, 0.8), (4, 1, 0.7)")
+        c.execute("INSERT INTO publication_topics VALUES (1, 1, 0.9), (3, 2, 0.8), (4, 2, 0.7), (4, 1, 0.7)")
         c.execute('CREATE TABLE topic_year_stats(topic_id BIGINT, year INT, publication_count BIGINT)')
         c.execute("INSERT INTO topic_year_stats VALUES (1, 2020, 2), (1, 2021, 3), (2, 2020, 1), (2, 2021, 2)")
         c.execute('CREATE TABLE author_topics(author_id BIGINT, topic_id BIGINT, publication_count BIGINT, share_percentage FLOAT)')
@@ -461,6 +461,13 @@ class IntelligenceAPI(TestCase):
         detail = self.get('/api/publications/1')
         self.assertEqual(detail['publication_id'], 1)
         self.assertIn('authors', detail)
+
+    def test_publication_topics_break_confidence_ties_by_id(self):
+        search = self.get('/api/publications/search?q=Cybersecurity')['items'][0]
+        detail = self.get('/api/publications/4')
+        for paper in (search, detail):
+            with self.subTest(paper=paper):
+                self.assertEqual([t['topic_id'] for t in paper['topics']], [1, 2])
 
     def test_momentum_ranking(self):
         momentum = self.get('/api/authors/momentum')

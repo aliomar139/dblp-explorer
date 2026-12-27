@@ -106,7 +106,7 @@ def search_publications(
     FROM publication_topics pt
     JOIN topics t USING(topic_id)
     WHERE pt.publication_id IN ({marks})
-    ORDER BY pt.publication_id, pt.confidence_score DESC
+    ORDER BY pt.publication_id, pt.confidence_score DESC, pt.topic_id
     """, pub_ids)
 
     authors_by_pub = {}
@@ -178,7 +178,7 @@ def publication_detail(publication_id: int = Path(ge=1)):
     FROM publication_topics pt
     JOIN topics t USING(topic_id)
     WHERE pt.publication_id = ?
-    ORDER BY pt.confidence_score DESC
+    ORDER BY pt.confidence_score DESC, pt.topic_id
     """, (publication_id,))
 
     # Related papers (share venue or topic or co-authors)
