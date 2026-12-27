@@ -27,7 +27,9 @@ Thank you to everyone who contributed to this version.
 - A chart axis that does not start at zero gets a valid range when there are no values to show (#15).
 - The Papers page accepts years from 1800 to 2100. Years after 2030 gave an error, and years before 1900 were ignored (#22).
 - A researcher with the same number of papers in several topics has the same main topic in the list and on their profile (#23).
-- A researcher whose titles match no topic has no main topic. Newly built databases said "Computer Science".
+- A researcher whose titles match no topic has no main topic. Newly built databases said "Computer Science" (#28).
+- Researcher careers and the venue heatmap include papers from after 2026. The topic timeline accepts later years too, but its data still ends in 2026 (#34).
+- The backend tests no longer use a Groq key or a local Ollama model set up on your computer (#35).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 

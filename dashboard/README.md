@@ -47,7 +47,7 @@ From the project root:
 
 ```powershell
 .\venv\Scripts\python.exe -m compileall -q backend/app backend/tests
-.\venv\Scripts\python.exe -m unittest discover -s backend/tests -v
+.\venv\Scripts\python.exe -m unittest discover -s backend/tests -t . -v
 .\venv\Scripts\python.exe -m backend.tests.smoke_live
 ```
 
