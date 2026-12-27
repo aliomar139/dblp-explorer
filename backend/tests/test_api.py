@@ -574,5 +574,16 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(r2.json()['status'], 'outside_scope')
 
 
+    def test_publications_search_accepts_extended_year_bounds(self):
+        after_2030 = self.get('/api/publications/search?end_year=2050')
+        self.assertGreater(after_2030['total'], 0)
+        future_start = self.get('/api/publications/search?start_year=2050')
+        self.assertEqual(future_start['total'], 0)
+        before_1900 = self.get('/api/publications/search?end_year=1850')
+        self.assertEqual(before_1900['total'], 0)
+        self.assertEqual(self.get('/api/publications/search?start_year=1800&end_year=2100')['total'], after_2030['total'])
+        self.assertEqual(self.client.get('/api/publications/search?start_year=1799').status_code, 422)
+        self.assertEqual(self.client.get('/api/publications/search?end_year=2101').status_code, 422)
+
 if __name__ == '__main__':
     main()

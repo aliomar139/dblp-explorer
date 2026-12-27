@@ -16,7 +16,7 @@ const SORTS = { 'year-desc': 'Newest first', 'year-asc': 'Oldest first', 'title-
 
 // Links saved before the year fields existed name an era instead.
 const ERAS: Record<string, [string, string]> = { '2026': ['2026', '2026'], '2020-2026': ['2020', '2026'], '2020+': ['2020', '2026'], advance: ['2027', ''], '2010-2020': ['2010', '2019'], '2000-2010': ['2000', '2009'], 'pre-2000': ['', '1999'] }
-const YEAR = /^(19|20)\d\d$/
+const YEAR = /^(?:(?:18|19|20)\d\d|2100)$/
 
 export default function Papers() {
   const [filters, setFilters] = useUrlState(DEFAULTS)
