@@ -9,11 +9,13 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
 import { useCorpus } from '../lib/corpus'
 import { compact, count, full } from '../lib/format'
+import { menuValue, positiveId, yearValue } from '../lib/filterValues'
 import { navigate } from '../lib/navigate'
 import { useUrlState } from '../lib/urlState'
 
-const YEAR = /^(18|19|20)\d\d$/
 const DEFAULTS = { author: '', limit: '50', min_weight: '1', start_year: '', end_year: '', highlight: '' }
+const LIMITS = ['25', '50', '100', '250', '500']
+const MIN_WEIGHTS = ['1', '2', '5', '10', '25', '50']
 
 // A new center starts a fresh page state, read from the address.
 export default function Network({ search }: { search: string }) {
@@ -26,11 +28,14 @@ function NetworkPage() {
   const corpus = useCorpus()
   const [showTable, setShowTable] = useState(false)
   const typedYears = useDebouncedValue(`${filters.start_year}|${filters.end_year}`, 500)
-  const [start, end] = typedYears.split('|').map(y => YEAR.test(y) ? y : '')
+  const [start, end] = typedYears.split('|').map(y => yearValue(y) ?? '')
   const reversed = Boolean(start && end && Number(start) > Number(end))
 
-  const params = new URLSearchParams({ limit: filters.limit, min_weight: filters.min_weight })
-  if (filters.author) params.set('author_id', filters.author)
+  const limit = menuValue(filters.limit, LIMITS, '50')
+  const minWeight = menuValue(filters.min_weight, MIN_WEIGHTS, '1')
+  const author = positiveId(filters.author)
+  const params = new URLSearchParams({ limit, min_weight: minWeight })
+  if (author) params.set('author_id', author)
   if (start) params.set('start_year', start)
   if (end) params.set('end_year', end)
   const state = useResource(`graph:${params}`, s => api.graph(params, s))
@@ -51,10 +56,10 @@ function NetworkPage() {
       <SearchBar large label="Researcher" onAuthor={a => centerOn(String(a.author_id))} />
       <div className="filters">
         <label className="field"><span>Papers together</span>
-          <select value={filters.min_weight} onChange={e => setFilters({ min_weight: e.target.value })}>{[1, 2, 5, 10, 25, 50].map(n => <option key={n} value={n}>{n} or more</option>)}</select>
+          <select value={minWeight} onChange={e => setFilters({ min_weight: e.target.value })}>{MIN_WEIGHTS.map(n => <option key={n} value={n}>{n} or more</option>)}</select>
         </label>
         <label className="field"><span>People shown</span>
-          <select value={filters.limit} onChange={e => setFilters({ limit: e.target.value })}>{[25, 50, 100, 250, 500].map(n => <option key={n} value={n}>Up to {n}</option>)}</select>
+          <select value={limit} onChange={e => setFilters({ limit: e.target.value })}>{LIMITS.map(n => <option key={n} value={n}>Up to {n}</option>)}</select>
         </label>
         <label className="field year"><span>From year</span><input type="number" inputMode="numeric" min={1800} max={2100} placeholder={String(corpus?.first_year ?? '')} value={filters.start_year} onChange={e => setFilters({ start_year: e.target.value })} /></label>
         <label className="field year"><span>To year</span><input type="number" inputMode="numeric" min={1800} max={2100} placeholder="Today" value={filters.end_year} onChange={e => setFilters({ end_year: e.target.value })} /></label>

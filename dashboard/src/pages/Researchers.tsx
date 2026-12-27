@@ -5,6 +5,7 @@ import { Loading, Name, PageHeader } from '../components/Page'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
 import { count, full } from '../lib/format'
+import { menuValue } from '../lib/filterValues'
 import { readPagination } from '../lib/pagination'
 import { useUrlState } from '../lib/urlState'
 
@@ -12,23 +13,25 @@ const DEFAULTS = { q: '', career_stage: 'All', min_publications: '1', sort_by: '
 
 // The API calls these career stages, but they are only the years between first and last paper.
 const SPANS = { All: 'Any length', 'Early-Career': 'Up to 7 years', 'Mid-Career': '8 to 15 years', Senior: '16 years or more' }
+const MIN_PUBLICATIONS = ['1', '5', '10', '25', '50']
 
 export default function Researchers() {
   const [filters, setFilters] = useUrlState(DEFAULTS)
   const change = (next: Partial<typeof DEFAULTS>) => setFilters({ offset: '0', ...next })
   const q = useDebouncedValue(filters.q.trim())
   const { limit, offset } = readPagination(filters, 10_000_000)
+  const minPublications = menuValue(filters.min_publications, MIN_PUBLICATIONS, '1')
   const params = {
     q: q || undefined,
     career_stage: filters.career_stage in SPANS ? filters.career_stage : 'All',
-    min_publications: Number(filters.min_publications) || 1,
+    min_publications: Number(minPublications),
     sort_by: filters.sort_by === 'name' ? 'name' as const : 'papers' as const,
     order: filters.order === 'asc' ? 'asc' as const : 'desc' as const,
     limit, offset,
   }
   const state = useResource(`researchers:${JSON.stringify(params)}`, s => api.researchersCatalog(params, s))
   const shown = state.data && offset < state.data.total ? state.data.items : []
-  const filtered = filters.q || filters.career_stage !== 'All' || filters.min_publications !== '1'
+  const filtered = filters.q || filters.career_stage !== 'All' || minPublications !== '1'
 
   return (
     <>
@@ -52,8 +55,8 @@ export default function Researchers() {
           </select>
         </label>
         <label className="field"><span>Papers</span>
-          <select value={filters.min_publications} onChange={e => change({ min_publications: e.target.value })}>
-            {[1, 5, 10, 25, 50].map(n => <option key={n} value={n}>{n} or more</option>)}
+          <select value={minPublications} onChange={e => change({ min_publications: e.target.value })}>
+            {MIN_PUBLICATIONS.map(n => <option key={n} value={n}>{n} or more</option>)}
           </select>
         </label>
       </div>
