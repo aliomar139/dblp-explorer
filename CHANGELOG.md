@@ -13,6 +13,9 @@ Thank you to everyone who contributed to this version.
 - A "See the papers" button on the page of a venue, and a venue filter on the papers page (#38).
 - An "Export CSV" button on the research board (#27).
 - An "Export CSV" button for the papers per year on the pages of researchers and venues (#59).
+- An export of the shown papers and researchers as CSV (#64).
+- A field to choose a venue on the Papers page (#65).
+- The README steps are also tested on macOS (#63).
 - Tests for the chart axis ranges and year labels (#15).
 - Tests for the record type labels and colors (#24).
 - Tests for how the research board saves records (#48).
