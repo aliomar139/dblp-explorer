@@ -55,6 +55,8 @@ Thank you to everyone who contributed to this version.
 - The venue growth table keeps its order and page when you go back or reload (#89).
 - `/api/bridge` returns a shortest path between two researchers. It could return a longer one, or say that there is none. A search that has to read too much now stops with a message (#91).
 - The assistant uses its built-in answers when the language model cannot be reached, and no longer marks an answer that could not be written as answered (#93).
+- The Topics page keeps the chosen field and charts in the address, so they stay when you go back or share the link (#94).
+- The Papers and Network pages say so when a year is not used because it is outside 1800 to 2100 (#95).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
