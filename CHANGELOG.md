@@ -16,6 +16,7 @@ Thank you to everyone who contributed to this version.
 - An export of the shown papers and researchers as CSV (#64).
 - A field to choose a venue on the Papers page (#65).
 - The README steps are also tested on macOS (#63).
+- Tests for the researcher suggestions, the researcher and venue searches and the longest careers (#75).
 - Tests for the chart axis ranges and year labels (#15).
 - Tests for the record type labels and colors (#24).
 - Tests for how the research board saves records (#48).
@@ -46,6 +47,8 @@ Thank you to everyone who contributed to this version.
 - The browser tab no longer shows the title of the previous record while another one loads or when it does not exist (#57).
 - Addresses that end with a slash, such as `/papers/`, open the right page (#60).
 - Links to the Papers and Researchers pages with a page size or position that does not exist no longer show an error. Past the last result, a button leads back to the first page (#61).
+- Topics of a paper with the same confidence score are always shown in the same order (#74).
+- Links to the Network and Researchers pages with filter values that do not exist no longer show an error, and the menus show the value in use (#76).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
