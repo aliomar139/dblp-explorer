@@ -106,7 +106,7 @@ export default function App() {
     <CorpusContext value={corpus}>
       <a className="skip-link" href="#page-content">Skip to main content</a>
       <div className="app">
-        <div className="sidebar" data-open={menu}>
+        <header className="sidebar" data-open={menu}>
           <div className="sidebar-top">
             <a className="brand" href="/">DBLP <span>Explorer</span></a>
             <button type="button" className="plain" onClick={() => setCommand(true)} aria-haspopup="dialog">Search</button>
@@ -132,7 +132,7 @@ export default function App() {
               </select>
             </label>
           </div>
-        </div>
+        </header>
 
         <main id="page-content" tabIndex={-1}>
           <Suspense fallback={<Loading />}>{page(route.path, route.search)}</Suspense>
