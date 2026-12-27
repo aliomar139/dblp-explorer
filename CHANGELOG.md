@@ -12,6 +12,7 @@ Thank you to everyone who contributed to this version.
 - A BibTeX link on the page of a paper (#25).
 - A "See the papers" button on the page of a venue, and a venue filter on the papers page (#38).
 - An "Export CSV" button on the research board (#27).
+- An "Export CSV" button for the papers per year on the pages of researchers and venues (#59).
 - Tests for the chart axis ranges and year labels (#15).
 - Tests for the record type labels and colors (#24).
 - Tests for how the research board saves records (#48).
@@ -39,6 +40,9 @@ Thank you to everyone who contributed to this version.
 - Damaged research board data in the browser no longer breaks the page (#48).
 - Two links in `/api/insights` open the overview instead of a missing page (#49).
 - Screen readers can jump to the area with the site name, search and theme choice (#50).
+- The browser tab no longer shows the title of the previous record while another one loads or when it does not exist (#57).
+- Addresses that end with a slash, such as `/papers/`, open the right page (#60).
+- Links to the Papers and Researchers pages with a page size or position that does not exist no longer show an error. Past the last result, a button leads back to the first page (#61).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
