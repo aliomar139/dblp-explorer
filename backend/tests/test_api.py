@@ -1,6 +1,7 @@
 """API regression tests on an isolated, deterministic DuckDB fixture."""
 import os
 from pathlib import Path
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 from datetime import date
 from unittest import TestCase, main
@@ -90,6 +91,57 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(agentic_rag.GROQ_API_KEY, '')
         self.assertEqual(agentic_rag.OLLAMA_BASE_URL, 'disabled://test/v1')
         self.assertFalse(agentic_rag.is_online_llm_ready())
+
+    def use_fixture_copy(self):
+        """Keep the extra search and ranking rows out of other API tests."""
+        folder = TemporaryDirectory(dir=self.path.parent)
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / 'search.duckdb'
+        copyfile(self.path, path)
+        env = patch.dict(os.environ, {'DBLP_DB_PATH': str(path)})
+        env.start()
+        self.addCleanup(env.stop)
+        clear_cache()
+        self.addCleanup(clear_cache)
+        return path
+
+    def test_author_suggestions_and_name_searches(self):
+        # The exact name has fewer papers. Insert the tied rows in reverse ID order.
+        rows = [(12, 'Reed A', 8), (11, 'Reed B', 8), (13, 'Reed', 1),
+                (14, 'Alex Reed', 10), (15, 'R%_Lab', 3), (16, 'Rx_Lab', 4),
+                (17, 'R%yLab', 5)]
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.executemany('INSERT INTO author_stats VALUES (?, ?, ?)', rows)
+            db.executemany('INSERT INTO venues VALUES (?, ?)', [(i, n) for i, n, _ in rows])
+            db.executemany('INSERT INTO venue_stats VALUES (?, ?)', [(n, p) for _, n, p in rows])
+
+        for route, key, expected in (
+            ('authors/suggest', 'author_id', [13, 11, 12]),
+            ('authors/search', 'author_id', [14, 11, 12, 13]),
+            ('venues/search', 'venue_id', [14, 11, 12, 13]),
+        ):
+            with self.subTest(route=route):
+                url = f'/api/{route}?q='
+                self.assertEqual([r[key] for r in self.get(url + 'rEeD')], expected)
+                self.assertEqual([r[key] for r in self.get(url + 'REED&limit=2')], expected[:2])
+                self.assertEqual([r[key] for r in self.get(url + 'r%25_')], [15])
+
+    def test_longest_active_requires_twenty_papers_and_counts_both_years(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            for author_id, papers, start in [(11, 19, 1950), (12, 20, 2000), (13, 21, 2010)]:
+                db.execute('INSERT INTO author_stats VALUES (?, ?, ?)',
+                           (author_id, f'Author {author_id}', papers))
+                ids = [author_id * 100 + i for i in range(papers)]
+                db.executemany('INSERT INTO publications (publication_id, year) VALUES (?, ?)',
+                               [(pid, start if pid == ids[0] else 2020) for pid in ids])
+                db.executemany('INSERT INTO publication_authors VALUES (?, ?)',
+                               [(pid, author_id) for pid in ids])
+
+        url = '/api/authors/longest-active'
+        rows = self.get(url)
+        self.assertEqual([(r['author_id'], r['papers'], r['career_span']) for r in rows],
+                         [(12, 20, 21), (13, 21, 11)])
+        self.assertEqual(self.get(url + '?limit=1'), rows[:1])
 
     def test_author_profile_counts_and_identity(self):
         a = self.get('/api/authors/1')
