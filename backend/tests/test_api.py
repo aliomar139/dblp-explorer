@@ -86,6 +86,11 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
 
+    def test_configured_model_providers_are_disabled_for_tests(self):
+        self.assertEqual(agentic_rag.GROQ_API_KEY, '')
+        self.assertEqual(agentic_rag.OLLAMA_BASE_URL, 'disabled://test/v1')
+        self.assertFalse(agentic_rag.is_online_llm_ready())
+
     def test_author_profile_counts_and_identity(self):
         a = self.get('/api/authors/1')
         self.assertEqual(a['total_publications'], 5)

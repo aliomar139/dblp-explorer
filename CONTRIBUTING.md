@@ -49,7 +49,7 @@ With the full database in `database/dblp.duckdb`:
 python -m unittest backend.tests.test_trusted_boundary backend.tests.test_strategic_intelligence
 ```
 
-Set `GROQ_API_KEY` to an empty value first if you do not want tests to use your model quota.
+The backend test package disables configured Groq and Ollama providers before importing the application, so these commands do not use model quota or a running local model. Tests that exercise model behavior use explicit mocks.
 
 GitHub runs these tests, the dashboard tests and build and the README steps on every pull request. It cannot run the two that need the full database.
 
