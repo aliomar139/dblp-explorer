@@ -1,36 +1,43 @@
-import { useState } from 'react'
 import { api, type Topic } from '../api'
 import { CsvButton, PrintButton } from '../components/Actions'
 import { SmallMultiples } from '../components/Charts'
 import { DataTable } from '../components/DataTable'
 import { Loading, PageHeader, Section } from '../components/Page'
 import { useResource } from '../hooks/useResource'
-import { full, percent } from '../lib/format'
 import { useLastCompleteYear } from '../lib/corpus'
+import { menuValue } from '../lib/filterValues'
+import { full, percent } from '../lib/format'
+import { DEFAULT_TOPICS, MAX_TOPICS, readTopicIds } from '../lib/topicSelection'
+import { useUrlState } from '../lib/urlState'
 
-const MOST = 8
+const DEFAULTS = { field: '', topics: DEFAULT_TOPICS.join(',') }
 
 export default function Topics() {
   const end = useLastCompleteYear()
-  const [category, setCategory] = useState('')
-  const [chosen, setChosen] = useState([1, 2, 4, 15, 17, 3])
+  const [filters, setFilters] = useUrlState(DEFAULTS)
   const topics = useResource('topics:all', s => api.topics({ sort: 'publication_count', order: 'desc', limit: 50 }, s))
-  const ids = [...chosen].sort((a, b) => a - b).join(',')
-  const timeline = useResource(`topics:timeline:${ids}:${end}`, s => api.topicTimeline({ topics: ids, start_year: 1990, end_year: end }, s))
-
-  const toggle = (id: number) => setChosen(current => current.includes(id) ? (current.length > 1 ? current.filter(t => t !== id) : current) : current.length < MOST ? [...current, id] : current)
   const categories = [...new Set(topics.data?.map(t => t.category))].sort()
+  const category = menuValue(filters.field, categories, '')
+  const chosen = readTopicIds(filters.topics, topics.data?.map(t => t.topic_id) ?? [])
+  const ids = [...chosen].sort((a, b) => a - b).join(',')
+  const timeline = useResource(`topics:timeline:${ids}:${end}`, s => ids ? api.topicTimeline({ topics: ids, start_year: 1990, end_year: end }, s) : Promise.resolve([]))
+
+  const toggle = (id: number) => {
+    const next = chosen.includes(id) ? chosen.filter(t => t !== id) : [...chosen, id]
+    if (next.length && next.length <= MAX_TOPICS) setFilters({ topics: next.join(',') })
+  }
+
   const shown = topics.data?.filter(t => !category || t.category === category) ?? []
   const groups = chosen.map(id => ({ id, name: topics.data?.find(t => t.topic_id === id)?.topic_name ?? '', points: timeline.data?.filter(p => p.topic_id === id) ?? [] })).filter(g => g.name && g.points.length)
 
   return (
     <>
       <PageHeader title="Topics" note={topics.data ? `${topics.data.length} topics, matched from words in paper titles. Most papers match none.` : 'Matched from words in paper titles'} />
-      <Section title="Papers per year, side by side" note={`1990 to ${end}, all on the same scale. Choose up to ${MOST} in the list below.`}>
+      <Section title="Papers per year, side by side" note={`1990 to ${end}, all on the same scale. Choose up to ${MAX_TOPICS} in the list below.`}>
         {topics.data && timeline.data ? <SmallMultiples groups={groups} from={1990} to={end} onRemove={toggle} /> : <Loading {...(topics.error ? topics : timeline)} lines={8} />}
       </Section>
       <Section title="All topics" action={<div className="actions">
-        <select aria-label="Field" value={category} onChange={e => setCategory(e.target.value)}>
+        <select aria-label="Field" value={category} onChange={e => setFilters({ field: e.target.value })}>
           <option value="">All fields</option>
           {categories.map(c => <option key={c}>{c}</option>)}
         </select>
@@ -44,7 +51,7 @@ export default function Topics() {
           <DataTable<Topic> rows={shown} rowKey={t => t.topic_id} caption="Topics" columns={[
             { key: 'chart', label: 'Chart', render: t => {
               const on = chosen.includes(t.topic_id)
-              return <input type="checkbox" aria-label={`Show ${t.topic_name} in the charts`} checked={on} disabled={on ? chosen.length === 1 : chosen.length >= MOST} onChange={() => toggle(t.topic_id)} />
+              return <input type="checkbox" aria-label={`Show ${t.topic_name} in the charts`} checked={on} disabled={on ? chosen.length === 1 : chosen.length >= MAX_TOPICS} onChange={() => toggle(t.topic_id)} />
             } },
             { key: 'name', label: 'Topic', render: t => <><a href={`/topics/${t.topic_id}`}>{t.topic_name}</a><small className="note under">{t.category}</small></>, value: t => t.topic_name },
             { key: 'papers', label: 'Papers', render: t => full(t.publication_count), value: t => t.publication_count, numeric: true },
