@@ -428,6 +428,12 @@ class IntelligenceAPI(TestCase):
         self.assertIn('items', ins)
         self.assertTrue(any('Strongest scientific collaboration' in item['title'] for item in ins['items']))
 
+    def test_insight_links(self):
+        items = self.get('/api/insights')['items']
+        self.assertEqual([item['href'] for item in items], [
+            '/', '/', '/venues/1', '/authors/1', '/network?author=1',
+        ])
+
     def test_topics_endpoints(self):
         topics = self.get('/api/topics')
         self.assertIsInstance(topics, list)

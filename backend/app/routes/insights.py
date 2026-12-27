@@ -15,7 +15,7 @@ def insights():
         growth = 100 * (years[1]['count'] / years[0]['count'] - 1)
         items.append(dict(title='Research output since 2000',
             observation=f"Annual publications changed by {growth:+,.1f}%, from {years[0]['count']:,} in 2000 to {years[1]['count']:,} in {end}.",
-            methodology='Annual indexed publication counts; latest completed calendar year. Coverage changes may affect comparison.', href='/trends'))
+            methodology='Annual indexed publication counts; latest completed calendar year. Coverage changes may affect comparison.', href='/'))
     team = query('''WITH papers AS (SELECT year, COUNT(*) AS n FROM publications WHERE year IN (2000, ?) GROUP BY year),
         authorships AS (SELECT p.year, COUNT(*) AS n FROM publications p JOIN publication_authors pa USING(publication_id)
         WHERE p.year IN (2000, ?) GROUP BY p.year)
@@ -23,7 +23,7 @@ def insights():
     if len(team) == 2:
         items.append(dict(title='The changing size of research teams',
             observation=f"Mean authors per paper changed from {team[0]['mean']:.2f} in 2000 to {team[1]['mean']:.2f} in {end}.",
-            methodology='Authorship records divided by publications in each year, including papers without author records.', href='/trends'))
+            methodology='Authorship records divided by publications in each year, including papers without author records.', href='/'))
     venue = query('SELECT v.venue_id, v.name, s.publication_count AS n FROM venue_stats s JOIN venues v USING(name) ORDER BY n DESC, v.venue_id LIMIT 1')
     if venue:
         v = venue[0]
