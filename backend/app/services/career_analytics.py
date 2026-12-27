@@ -88,7 +88,7 @@ def compute_career_intelligence(author_id: int) -> dict[str, Any] | None:
     FROM author_topics atp
     JOIN topics t USING(topic_id)
     WHERE atp.author_id = ?
-    ORDER BY atp.publication_count DESC
+    ORDER BY atp.publication_count DESC, atp.topic_id
     LIMIT 3
     """, (author_id,))
     top_topic_names = [t['topic_name'] for t in overall_topics] or [NO_TOPIC]

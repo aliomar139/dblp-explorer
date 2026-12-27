@@ -150,5 +150,32 @@ class BuildFromXml(unittest.TestCase):
         clear_cache()
 
 
+    def test_tied_topics_pick_same_primary_topic_everywhere(self):
+        with TemporaryDirectory() as folder:
+            target = Path(folder) / 'tied.duckdb'
+            shutil.copy(self.database, target)
+            with duckdb.connect(str(target)) as db:
+                topics = db.execute('SELECT topic_id, topic_name FROM topics ORDER BY topic_id LIMIT 2').fetchall()
+                low_id, low_name = topics[0]
+                high_id, _high_name = topics[1]
+                # Insert higher topic_id first so unordered ties do not accidentally pick low_id.
+                db.execute('DELETE FROM author_topics WHERE author_id = 1')
+                db.execute('DELETE FROM publication_topics')
+                db.execute('INSERT INTO author_topics VALUES (1, ?, 10, 50.0)', [high_id])
+                db.execute('INSERT INTO author_topics VALUES (1, ?, 10, 50.0)', [low_id])
+                db.execute('DROP TABLE author_momentum')
+            env = {**os.environ, 'DBLP_DB_PATH': str(target), 'PYTHONUTF8': '1'}
+            subprocess.run([sys.executable, str(ROOT / 'scripts' / 'build_momentum.py')],
+                           check=True, capture_output=True, cwd=ROOT, env=env)
+            with duckdb.connect(str(target), read_only=True) as db:
+                momentum_topic = db.execute('SELECT primary_topic FROM author_momentum WHERE author_id = 1').fetchone()[0]
+            clear_cache()
+            with patch.dict(os.environ, {'DBLP_DB_PATH': str(target)}), TestClient(app) as client:
+                profile = client.get('/api/authors/1').json()
+            clear_cache()
+        self.assertEqual(momentum_topic, low_name)
+        self.assertEqual(profile['primary_topics'][0]['topic_name'], low_name)
+        self.assertIn(low_name, profile['career_intelligence']['narrative'])
+
 if __name__ == '__main__':
     unittest.main()

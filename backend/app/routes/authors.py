@@ -256,7 +256,7 @@ def detail(author_id: int = Path(ge=1)):
     FROM author_topics atp
     JOIN topics t USING(topic_id)
     WHERE atp.author_id = ?
-    ORDER BY atp.publication_count DESC
+    ORDER BY atp.publication_count DESC, atp.topic_id
     LIMIT 5
     """, (author_id,))
 

@@ -417,7 +417,7 @@ def build_author_momentum(con):
         SELECT 
             atp.author_id,
             t.topic_name,
-            ROW_NUMBER() OVER (PARTITION BY atp.author_id ORDER BY atp.publication_count DESC) as rn
+            ROW_NUMBER() OVER (PARTITION BY atp.author_id ORDER BY atp.publication_count DESC, atp.topic_id) as rn
         FROM author_topics atp
         JOIN topics t USING(topic_id)
     ),
