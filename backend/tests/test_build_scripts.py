@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 from backend.app.services.duckdb import clear_cache
+from scripts.build_intelligence_tables import build_author_momentum
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ('parse_dblp.py', 'build_collaboration_tables.py', 'build_intelligence_tables.py')
@@ -149,6 +150,40 @@ class BuildFromXml(unittest.TestCase):
                     self.assertEqual(response.status_code, 200, response.text)
         clear_cache()
 
+
+    def test_momentum_ties_use_author_id(self):
+        with TemporaryDirectory() as folder:
+            target = Path(folder) / 'momentum.duckdb'
+            shutil.copy(self.database, target)
+            with duckdb.connect(str(target)) as db:
+                # Give every author the same eight papers and store the authors in reverse.
+                db.execute('DELETE FROM authors')
+                db.execute("INSERT INTO authors SELECT i, 'Author ' || i FROM range(8, 0, -1) a(i)")
+                db.execute('DELETE FROM publication_authors')
+                db.execute('''INSERT INTO publication_authors
+                    SELECT publication_id, author_id FROM publications CROSS JOIN authors
+                    WHERE publication_id BETWEEN 3 AND 10 ORDER BY author_id DESC''')
+                build_author_momentum(db)
+                ranks = db.execute('SELECT author_id, momentum_rank FROM author_momentum ORDER BY momentum_rank').fetchall()
+        self.assertEqual(ranks, [(i, i) for i in range(1, 9)])
+
+    def test_related_topic_ties_use_topic_id_before_limit(self):
+        with TemporaryDirectory() as folder:
+            target = Path(folder) / 'related.duckdb'
+            shutil.copy(self.database, target)
+            with duckdb.connect(str(target)) as db:
+                db.execute('CREATE TEMP TABLE reversed_topics AS SELECT * FROM topics')
+                db.execute('DELETE FROM topics')
+                db.execute('INSERT INTO topics SELECT * FROM reversed_topics ORDER BY topic_id DESC')
+                db.execute('DELETE FROM publication_topics')
+                # Topic 9 shares two papers. Seven others tie for the five remaining places.
+                for paper, topic in enumerate([9, 9, 8, 7, 6, 5, 4, 3, 2], start=1):
+                    db.execute('INSERT INTO publication_topics VALUES (?, 1, 1), (?, ?, 1)', [paper, paper, topic])
+            clear_cache()
+            with patch.dict(os.environ, {'DBLP_DB_PATH': str(target)}), TestClient(app) as client:
+                related = client.get('/api/topics/1').json()['related_topics']
+            clear_cache()
+        self.assertEqual([topic['topic_id'] for topic in related], [9, 2, 3, 4, 5, 6])
 
     def test_tied_topics_pick_same_primary_topic_everywhere(self):
         with TemporaryDirectory() as folder:

@@ -155,7 +155,7 @@ def topic_detail(topic_id: int = Path(ge=1)):
         JOIN publication_topics pt USING(publication_id)
         WHERE pt.topic_id <> ?
         GROUP BY pt.topic_id
-        ORDER BY shared_papers DESC
+        ORDER BY shared_papers DESC, pt.topic_id
         LIMIT 6
     )
     SELECT 
@@ -165,7 +165,7 @@ def topic_detail(topic_id: int = Path(ge=1)):
         c.shared_papers
     FROM co_occur c
     JOIN topics t USING(topic_id)
-    ORDER BY c.shared_papers DESC
+    ORDER BY c.shared_papers DESC, c.topic_id
     """, (topic_id, topic_id))
 
     return dict(

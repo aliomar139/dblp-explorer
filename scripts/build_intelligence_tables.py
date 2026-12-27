@@ -459,7 +459,7 @@ def build_author_momentum(con):
     ranked AS (
         SELECT 
             *,
-            ROW_NUMBER() OVER (ORDER BY momentum_score DESC, rec_pubs DESC) as momentum_rank
+            ROW_NUMBER() OVER (ORDER BY momentum_score DESC, rec_pubs DESC, author_id) as momentum_rank
         FROM scored
         WHERE damped_growth_rate > 0
     )
