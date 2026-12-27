@@ -384,6 +384,82 @@ class ModelLimit(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
+    def test_unreachable_model_uses_built_in_answers_for_example_questions(self):
+        def disconnected(**kwargs):
+            raise openai.APIConnectionError(request=httpx2.Request('POST', 'http://model'))
+
+        model = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=disconnected)))
+        examples = [
+            ('How many papers did Michael Stonebraker publish?', '7 distinct DBLP publications'),
+            ('Who are the coauthors of Michael Stonebraker?', 'Synthetic Coauthor'),
+            ('Show the publication trend for VLDB', '2023: 2'),
+        ]
+        count = assistant_tools.Evidence('calculation', {'publication_count': 7},
+                                         'COUNT DISTINCT publication_id', {'entity_id': 1})
+        collaborators = assistant_tools.Evidence(
+            'collaborators', {'collaborators': [{'author_id': 2, 'name': 'Synthetic Coauthor',
+                                                'shared_publications': 3}]},
+            'shared publications', {'author_ids': [1]})
+        trend = assistant_tools.Evidence('trend', {'years': [{'year': 2023, 'publication_count': 2}]},
+                                         'Publication count by year', {'missing_year_count': 0})
+
+        def resolve(kind, name):
+            if (kind, name) in [('author', 'Michael Stonebraker'), ('venue', 'VLDB')]:
+                return [assistant_tools.Evidence(kind, {kind + '_id': 1, 'name': name})]
+            return []
+
+        with patch.object(agentic_rag, 'is_local_ollama_ready', return_value=True), \
+             patch.object(agentic_rag, '_get_ollama_client', return_value=model), \
+             patch.object(agentic_rag, '_title_candidates', return_value=[]) as title_search, \
+             patch.object(assistant_tools, 'resolve_entity', side_effect=resolve), \
+             patch.object(assistant_tools, 'publication_count', return_value=count), \
+             patch.object(assistant_tools, 'author_collaborators', return_value=collaborators), \
+             patch.object(assistant_tools, 'publication_trend', return_value=trend), \
+             patch.object(assistant_tools, 'database_version', return_value='model-fallback-test'), \
+             patch.object(assistant_tools, 'retrieval_version', return_value='model-fallback-test'), \
+             TestClient(app) as client:
+            for question, expected in examples:
+                with self.subTest(question=question):
+                    payload = {'query': question}
+                    response = client.post('/api/assistant/query/stream', json=payload)
+                    events = [json.loads(line[6:]) for line in response.text.splitlines() if line]
+                    self.assertEqual(events[-1]['type'], 'error')
+                    self.assertNotIn('init', [event['type'] for event in events])
+                    self.assertNotIn('done', [event['type'] for event in events])
+                    answer = client.post('/api/assistant/query', json=payload).json()
+                    self.assertEqual(answer['status'], 'answered')
+                    self.assertIn(expected, answer['answer'])
+            title_search.assert_not_called()
+
+    def test_unreadable_plan_still_uses_title_search(self):
+        reply = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='not a plan'))])
+        with patch.object(agentic_rag, 'call_rag_llm', return_value=reply):
+            self.assertEqual(agentic_rag._model_plan('Example question'),
+                             {'action': 'title_search', 'search_query': 'Example question'})
+
+    def test_failed_or_empty_synthesis_is_not_answered(self):
+        paper = {'publication_id': 1, 'db_key': 'journals/x/1', 'title': 'Graphs', 'year': 2020}
+        for failure in (True, False):
+            def fake_model(messages, stream=False, **kwargs):
+                if failure:
+                    raise ValueError('could not write answer')
+                part = SimpleNamespace(content=' ')
+                reply = SimpleNamespace(choices=[SimpleNamespace(message=part, delta=part)])
+                return [reply] if stream else reply
+
+            with self.subTest(failure=failure), \
+                 patch.object(agentic_rag, 'is_agentic_rag_ready', return_value=True), \
+                 patch.object(agentic_rag, 'call_rag_llm', side_effect=fake_model), \
+                 patch.object(agentic_rag, '_title_candidates', side_effect=lambda *_: [dict(paper)]), \
+                 patch.object(agentic_rag, 'get_cached_abstract', return_value='About graphs.'):
+                answer = agentic_rag.ask_agentic_rag('What is a graph?')
+                self.assertEqual(answer.status, 'unavailable')
+                self.assertTrue(answer.sources)
+                events = [json.loads(event[6:]) for event in agentic_rag.stream_agentic_rag('What is a graph?')]
+                self.assertEqual(events[-1]['type'], 'error')
+                self.assertNotIn('done', [event['type'] for event in events])
+
+
 class SharedSteps(unittest.TestCase):
     def test_ask_and_stream_find_the_same_evidence(self):
         paper = {'publication_id': 1, 'db_key': 'journals/x/1', 'title': 'Graphs', 'year': 2020}
