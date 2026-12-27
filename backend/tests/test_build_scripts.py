@@ -180,5 +180,25 @@ class BuildFromXml(unittest.TestCase):
         self.assertEqual(profile['primary_topics'][0]['topic_name'], low_name)
         self.assertIn(low_name, profile['career_intelligence']['narrative'])
 
+    def test_researcher_without_a_topic_gets_none(self):
+        with TemporaryDirectory() as folder:
+            target = Path(folder) / 'no-topic.duckdb'
+            shutil.copy(self.database, target)
+            with duckdb.connect(str(target)) as db:
+                db.execute('DELETE FROM author_topics WHERE author_id = 1')
+            env = {**os.environ, 'DBLP_DB_PATH': str(target), 'PYTHONUTF8': '1'}
+            subprocess.run([sys.executable, str(ROOT / 'scripts' / 'build_momentum.py')],
+                           check=True, capture_output=True, cwd=ROOT, env=env)
+            clear_cache()
+            with patch.dict(os.environ, {'DBLP_DB_PATH': str(target)}), TestClient(app) as client:
+                response = client.get('/api/authors/momentum')
+            clear_cache()
+        self.assertEqual(response.status_code, 200)
+        items = {item['author_id']: item for item in response.json()['items']}
+        self.assertIsNone(items[1]['primary_topic'])
+        self.assertTrue(items[1]['explanation'].endswith(' researcher.'))
+        self.assertIn(f" researcher active in {items[2]['primary_topic']}.", items[2]['explanation'])
+
+
 if __name__ == '__main__':
     unittest.main()

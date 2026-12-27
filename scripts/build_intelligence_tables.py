@@ -437,7 +437,8 @@ def build_author_momentum(con):
                 WHEN (c.last_year - c.first_year + 1) <= 15 THEN 'Mid-Career'
                 ELSE 'Senior'
             END as career_stage,
-            COALESCE(att.topic_name, 'Computer Science') as primary_topic,
+            -- NULL when no title matched a topic
+            att.topic_name as primary_topic,
             -- Momentum score formula
             ROUND(
                 GREATEST(0.0, (100.0 * (c.rec_pubs - c.hist_pubs) / (c.hist_pubs + 8.0)))
@@ -479,7 +480,7 @@ def build_author_momentum(con):
         CAST(damped_growth_rate AS VARCHAR) || '% acceleration, ' || 
         rec_pubs || ' papers published (2016–2025), ' || 
         recent_collaborators || ' active co-authors, ' || 
-        career_stage || ' researcher active in ' || primary_topic || '.' as explanation
+        career_stage || ' researcher' || COALESCE(' active in ' || primary_topic, '') || '.' as explanation
     FROM ranked
     """)
 

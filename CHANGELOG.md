@@ -9,7 +9,9 @@ Thank you to everyone who contributed to this version.
 ### Added
 
 - Tests for the dashboard's number, title and year formatting, run on GitHub (#9).
+- A BibTeX link on the page of a paper (#25).
 - Tests for the chart axis ranges and year labels (#15).
+- Tests for the record type labels and colors (#24).
 - Topic keywords for compounds such as RoBERTa, hypergraph neural networks and visual SLAM.
 
 ### Changed
@@ -23,8 +25,11 @@ Thank you to everyone who contributed to this version.
 - A paper that matches several keywords of one topic counts once for that topic.
 - `scripts/build_momentum.py` updates the database set in `DBLP_DB_PATH`, and uses the same calculation as the main build (#14).
 - A chart axis that does not start at zero gets a valid range when there are no values to show (#15).
+- The Papers page accepts years from 1800 to 2100. Years after 2030 gave an error, and years before 1900 were ignored (#22).
+- A researcher with the same number of papers in several topics has the same main topic in the list and on their profile (#23).
+- A researcher whose titles match no topic has no main topic. Newly built databases said "Computer Science".
 
-To get the new topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
+To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
 ## 0.1.0 - 2026-12-24
 
