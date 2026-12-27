@@ -15,6 +15,8 @@ Thank you to everyone who contributed to this version.
 - An "Export CSV" button for the papers per year on the pages of researchers and venues (#59).
 - An export of the shown papers and researchers as CSV (#64).
 - A field to choose a venue on the Papers page (#65).
+- A link to all matching papers in the search dialog (#90).
+- A venue can be compared with any other venue, not only with six large ones (#92).
 - The README steps are also tested on macOS (#63).
 - Tests for the researcher suggestions, the researcher and venue searches and the longest careers (#75).
 - Tests for the chart axis ranges and year labels (#15).
@@ -49,6 +51,10 @@ Thank you to everyone who contributed to this version.
 - Links to the Papers and Researchers pages with a page size or position that does not exist no longer show an error. Past the last result, a button leads back to the first page (#61).
 - Topics of a paper with the same confidence score are always shown in the same order (#74).
 - Links to the Network and Researchers pages with filter values that do not exist no longer show an error, and the menus show the value in use (#76).
+- The keyboard focus stays in place when a researcher or venue is chosen or removed on the Papers page (#88).
+- The venue growth table keeps its order and page when you go back or reload (#89).
+- `/api/bridge` returns a shortest path between two researchers. It could return a longer one, or say that there is none. A search that has to read too much now stops with a message (#91).
+- The assistant uses its built-in answers when the language model cannot be reached, and no longer marks an answer that could not be written as answered (#93).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
