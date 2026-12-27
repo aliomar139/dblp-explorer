@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { menuValue, positiveId, yearValue } from './filterValues'
+import { invalidYear, menuValue, positiveId, yearValue } from './filterValues'
 
 test('menu values use their default when an address contains an unsupported choice', () => {
   expect(menuValue('100', ['25', '50', '100'], '50')).toBe('100')
@@ -14,10 +14,19 @@ test('author ids must be positive safe integers', () => {
   }
 })
 
-test('network years match the paper page range, including 2100', () => {
+test('year filters accept both ends of the range', () => {
   expect(yearValue('1800')).toBe('1800')
   expect(yearValue('2100')).toBe('2100')
   for (const value of ['1799', '2101', 'abc', '02000', '']) {
     expect(yearValue(value)).toBeUndefined()
+  }
+})
+
+test('year fields warn only about complete years that cannot be used', () => {
+  for (const value of ['', '1', '17', '170', '1800', '2020', '2100']) {
+    expect(invalidYear(value)).toBe(false)
+  }
+  for (const value of ['1700', '1799', '2101', '99999', '02000']) {
+    expect(invalidYear(value)).toBe(true)
   }
 })

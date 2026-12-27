@@ -5,9 +5,11 @@ import { Pagination, PastLastPage } from '../components/DataTable'
 import { RecordList } from '../components/Lists'
 import { Empty, Loading, PageHeader } from '../components/Page'
 import { SearchBar } from '../components/SearchBar'
+import { YearField } from '../components/YearField'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
 import { useCorpus } from '../lib/corpus'
+import { yearValue } from '../lib/filterValues'
 import { compact, count } from '../lib/format'
 import { readPagination } from '../lib/pagination'
 import { useUrlState } from '../lib/urlState'
@@ -17,7 +19,6 @@ const SORTS = { 'year-desc': 'Newest first', 'year-asc': 'Oldest first', 'title-
 
 // Links saved before the year fields existed name an era instead.
 const ERAS: Record<string, [string, string]> = { '2026': ['2026', '2026'], '2020-2026': ['2020', '2026'], '2020+': ['2020', '2026'], advance: ['2027', ''], '2010-2020': ['2010', '2019'], '2000-2010': ['2000', '2009'], 'pre-2000': ['', '1999'] }
-const YEAR = /^(?:(?:18|19|20)\d\d|2100)$/
 
 export default function Papers() {
   const [filters, setFilters] = useUrlState(DEFAULTS)
@@ -43,8 +44,8 @@ export default function Papers() {
     author_id: Number(filters.author_id) || undefined,
     venue_id: Number(filters.venue_id) || undefined,
     topic_id: Number(filters.topic_id) || undefined,
-    start_year: YEAR.test(startYear) ? Number(startYear) : undefined,
-    end_year: YEAR.test(endYear) ? Number(endYear) : undefined,
+    start_year: yearValue(startYear) ? Number(startYear) : undefined,
+    end_year: yearValue(endYear) ? Number(endYear) : undefined,
     sort_by: filters.sort_by === 'title' ? 'title' : 'year', sort_order: order as 'asc' | 'desc', limit, offset,
   }
   const reversed = Boolean(params.start_year && params.end_year && params.start_year > params.end_year)
@@ -88,8 +89,8 @@ export default function Papers() {
             {topics.map(t => <option key={t.topic_id} value={t.topic_id}>{t.topic_name}</option>)}
           </select>
         </label>
-        <label className="field year"><span>From year</span><input type="number" inputMode="numeric" min={1800} max={2100} placeholder={String(corpus?.first_year ?? '')} value={filters.start_year} onChange={e => change({ start_year: e.target.value })} /></label>
-        <label className="field year"><span>To year</span><input type="number" inputMode="numeric" min={1800} max={2100} placeholder="Today" value={filters.end_year} onChange={e => change({ end_year: e.target.value })} /></label>
+        <YearField label="From year" placeholder={String(corpus?.first_year ?? '')} value={filters.start_year} onChange={start_year => change({ start_year })} />
+        <YearField label="To year" placeholder="Today" value={filters.end_year} onChange={end_year => change({ end_year })} />
         <label className="field"><span>Order</span>
           <select value={sort} onChange={e => { const [by, dir] = e.target.value.split('-'); change({ sort_by: by, sort_order: dir }) }}>
             {Object.entries(SORTS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

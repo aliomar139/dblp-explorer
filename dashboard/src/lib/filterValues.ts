@@ -13,3 +13,7 @@ export function yearValue(value: string): string | undefined {
   const year = Number(value)
   return year >= 1800 && year <= 2100 ? value : undefined
 }
+
+export function invalidYear(value: string): boolean {
+  return /^-?\d{4,}$/.test(value) && yearValue(value) === undefined
+}

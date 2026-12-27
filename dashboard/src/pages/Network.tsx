@@ -5,6 +5,7 @@ import { DataTable } from '../components/DataTable'
 import { NetworkGraph } from '../components/NetworkGraph'
 import { Empty, Loading, Name, PageHeader, Section } from '../components/Page'
 import { SearchBar } from '../components/SearchBar'
+import { YearField } from '../components/YearField'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
 import { useCorpus } from '../lib/corpus'
@@ -61,8 +62,8 @@ function NetworkPage() {
         <label className="field"><span>People shown</span>
           <select value={limit} onChange={e => setFilters({ limit: e.target.value })}>{LIMITS.map(n => <option key={n} value={n}>Up to {n}</option>)}</select>
         </label>
-        <label className="field year"><span>From year</span><input type="number" inputMode="numeric" min={1800} max={2100} placeholder={String(corpus?.first_year ?? '')} value={filters.start_year} onChange={e => setFilters({ start_year: e.target.value })} /></label>
-        <label className="field year"><span>To year</span><input type="number" inputMode="numeric" min={1800} max={2100} placeholder="Today" value={filters.end_year} onChange={e => setFilters({ end_year: e.target.value })} /></label>
+        <YearField label="From year" placeholder={String(corpus?.first_year ?? '')} value={filters.start_year} onChange={start_year => setFilters({ start_year })} />
+        <YearField label="To year" placeholder="Today" value={filters.end_year} onChange={end_year => setFilters({ end_year })} />
         <label className="field"><span>Find in the network{found !== undefined && `, ${found} found`}</span><input type="search" placeholder="Name" value={filters.highlight} onChange={e => setFilters({ highlight: e.target.value })} /></label>
       </div>
 
