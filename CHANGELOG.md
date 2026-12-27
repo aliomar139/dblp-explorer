@@ -11,8 +11,10 @@ Thank you to everyone who contributed to this version.
 - Tests for the dashboard's number, title and year formatting, run on GitHub (#9).
 - A BibTeX link on the page of a paper (#25).
 - A "See the papers" button on the page of a venue, and a venue filter on the papers page (#38).
+- An "Export CSV" button on the research board (#27).
 - Tests for the chart axis ranges and year labels (#15).
 - Tests for the record type labels and colors (#24).
+- Tests for how the research board saves records (#48).
 - The backend tests also run on Python 3.13 and 3.14 (#39).
 - Topic keywords for compounds such as RoBERTa, hypergraph neural networks and visual SLAM.
 
@@ -33,6 +35,10 @@ Thank you to everyone who contributed to this version.
 - Researcher careers and the venue heatmap include papers from after 2026. The topic timeline accepts later years too, but its data still ends in 2026 (#34).
 - The backend tests no longer use a Groq key or a local Ollama model set up on your computer (#35).
 - Venues with a comma in their name can be compared with a large venue (#36).
+- Researchers with the same momentum score, and related topics with the same number of shared papers, keep the same order in every build (#47).
+- Damaged research board data in the browser no longer breaks the page (#48).
+- Two links in `/api/insights` open the overview instead of a missing page (#49).
+- Screen readers can jump to the area with the site name, search and theme choice (#50).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
