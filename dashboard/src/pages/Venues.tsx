@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { api, type SortKey } from '../api'
+import { api, type SortKey, type Venue } from '../api'
 import { CsvButton, PrintButton } from '../components/Actions'
 import { GrowthScatter, VenueHeatmap } from '../components/Charts'
-import { DataTable, Pagination } from '../components/DataTable'
+import { DataTable, Pagination, type Column } from '../components/DataTable'
 import { Choice, Loading, PageHeader, Section } from '../components/Page'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
@@ -31,15 +31,18 @@ export default function Venues() {
   )
 }
 
+const venueColumns = [
+  { key: 'name', label: 'Venue', render: v => <a href={`/venues/${v.venue_id}`}>{v.name}</a>, value: v => v.name },
+  { key: 'papers', label: 'Papers', render: v => full(v.papers), value: v => v.papers, numeric: true },
+] satisfies Column<Venue>[]
+
 function Found({ query }: { query: string }) {
   const state = useResource(`venues:search:${query}`, s => api.venueSearch(query, s))
   if (!state.data) return <Loading {...state} lines={8} />
   return (
-    <Section title={state.data.length === 50 ? 'The 50 largest matches' : 'Matches'}>
-      <DataTable rows={state.data} rowKey={v => v.venue_id} caption="Matching venues" columns={[
-        { key: 'name', label: 'Venue', render: v => <a href={`/venues/${v.venue_id}`}>{v.name}</a>, value: v => v.name },
-        { key: 'papers', label: 'Papers', render: v => full(v.papers), value: v => v.papers, numeric: true },
-      ]} />
+    <Section title={state.data.length === 50 ? 'The 50 largest matches' : 'Matches'}
+      action={<CsvButton name="matching venues" label="Export matching venues as CSV" rows={state.data} columns={venueColumns} />}>
+      <DataTable rows={state.data} rowKey={v => v.venue_id} caption="Matching venues" columns={venueColumns} />
     </Section>
   )
 }
@@ -48,11 +51,8 @@ function Largest() {
   const state = useResource('venues:top:50', s => api.venuesTop(50, 'papers', 'desc', s))
   if (!state.data) return <Loading {...state} lines={10} />
   return (
-    <Section title="The 50 largest venues" note="Papers in DBLP, all years" action={<div className="actions"><CsvButton name="largest venues" rows={state.data} columns={[{ label: 'Venue', value: v => v.name }, { label: 'Papers', value: v => v.papers }]} /><PrintButton /></div>}>
-      <DataTable rows={state.data} rowKey={v => v.venue_id} caption="Largest venues" columns={[
-        { key: 'name', label: 'Venue', render: v => <a href={`/venues/${v.venue_id}`}>{v.name}</a>, value: v => v.name },
-        { key: 'papers', label: 'Papers', render: v => full(v.papers), value: v => v.papers, numeric: true },
-      ]} />
+    <Section title="The 50 largest venues" note="Papers in DBLP, all years" action={<div className="actions"><CsvButton name="largest venues" rows={state.data} columns={venueColumns} /><PrintButton /></div>}>
+      <DataTable rows={state.data} rowKey={v => v.venue_id} caption="Largest venues" columns={venueColumns} />
     </Section>
   )
 }
@@ -74,7 +74,13 @@ function Growth() {
       <Section title="The last ten years against all years before" note="The 100 venues with the most recent papers. Above the dashed line, a venue published more in the last ten years than in its whole history before.">
         <GrowthScatter data={d.items} recent={recent} earlier={earlier} onSelect={id => navigate(`/venues/${id}`)} />
       </Section>
-      <Section title="All venues by growth" note={`Only venues with at least ${MINIMUM_EARLIER} papers ${earlier}, so a tiny start does not look like huge growth`}>
+      <Section title="All venues by growth" note={`Only venues with at least ${MINIMUM_EARLIER} papers ${earlier}, so a tiny start does not look like huge growth`}
+        action={state.data && <CsvButton name="venues by growth" label="Export this page as CSV" rows={state.data.items} columns={[
+          { label: 'Venue', value: r => r.name },
+          { label: `Papers ${earlier}`, value: r => r.historical_publications },
+          { label: recent, value: r => r.recent_publications },
+          { label: 'Change (%)', value: r => r.growth_rate },
+        ]} />}>
         {!state.data ? <Loading {...state} lines={10} /> : <>
           <DataTable rows={state.data.items} rowKey={r => r.id} caption="Venues by growth" sort={sort}
             onSort={key => { setSort({ key: key as SortKey, order: sort.key === key && sort.order === 'desc' ? 'asc' : 'desc' }); setOffset(0) }}
