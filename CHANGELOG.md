@@ -4,20 +4,25 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0 the API an
 
 ## Unreleased
 
+Thank you to everyone who contributed to this version.
+
 ### Added
 
-- Tests for the dashboard's number, title and year formatting, run on GitHub (#9, by [Saadia751](https://github.com/Saadia751)).
+- Tests for the dashboard's number, title and year formatting, run on GitHub (#9).
+- Tests for the chart axis ranges and year labels (#15).
 - Topic keywords for compounds such as RoBERTa, hypergraph neural networks and visual SLAM.
 
 ### Changed
 
-- The assistant's built-in answers show counts with thousands separators (#8, by [musaaak](https://github.com/musaaak)).
+- The assistant's built-in answers show counts with thousands separators (#8).
 - Topics are matched several times faster when the database is built.
 
 ### Fixed
 
-- Topic keywords match only at the start of a word, so "Hilbert" no longer counts as "bert" and "empirical" no longer counts as "MPI" (#7, by [bhumika-231206](https://github.com/bhumika-231206)).
+- Topic keywords match only at the start of a word, so "Hilbert" no longer counts as "bert" and "empirical" no longer counts as "MPI" (#7).
 - A paper that matches several keywords of one topic counts once for that topic.
+- `scripts/build_momentum.py` updates the database set in `DBLP_DB_PATH`, and uses the same calculation as the main build (#14).
+- A chart axis that does not start at zero gets a valid range when there are no values to show (#15).
 
 To get the new topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
