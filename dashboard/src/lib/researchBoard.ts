@@ -33,12 +33,26 @@ function writeStoredValue(value: BoardItem[]) {
   }
 }
 
+function isStoredItem(item: unknown): item is BoardItem {
+  if (!item || typeof item !== 'object') return false
+  const value = item as Partial<BoardItem>
+  return typeof value.key === 'string'
+    && (value.type === 'paper' || value.type === 'researcher' || value.type === 'venue' || value.type === 'topic')
+    && (typeof value.id === 'string' || typeof value.id === 'number')
+    && typeof value.title === 'string'
+    && typeof value.href === 'string'
+    && typeof value.addedAt === 'number'
+    && Number.isFinite(value.addedAt)
+    && (value.subtitle === undefined || typeof value.subtitle === 'string')
+    && (value.recordType == null || typeof value.recordType === 'string')
+}
+
 export function readBoard(): BoardItem[] {
   try {
     const raw = readStoredValue()
     if (!raw) return memoryBoard
     const value = JSON.parse(raw)
-    return Array.isArray(value) ? value : memoryBoard
+    return Array.isArray(value) && value.every(isStoredItem) ? value : memoryBoard
   } catch {
     return memoryBoard
   }
