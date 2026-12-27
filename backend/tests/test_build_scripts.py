@@ -158,7 +158,10 @@ class BuildFromXml(unittest.TestCase):
                 topics = db.execute('SELECT topic_id, topic_name FROM topics ORDER BY topic_id LIMIT 2').fetchall()
                 low_id, low_name = topics[0]
                 high_id, _high_name = topics[1]
-                # Insert higher topic_id first so unordered ties do not accidentally pick low_id.
+                # Store the topics in reverse, or an unordered tie happens to pick low_id anyway.
+                db.execute('CREATE TEMP TABLE reversed_topics AS SELECT * FROM topics')
+                db.execute('DELETE FROM topics')
+                db.execute('INSERT INTO topics SELECT * FROM reversed_topics ORDER BY topic_id DESC')
                 db.execute('DELETE FROM author_topics WHERE author_id = 1')
                 db.execute('DELETE FROM publication_topics')
                 db.execute('INSERT INTO author_topics VALUES (1, ?, 10, 50.0)', [high_id])
