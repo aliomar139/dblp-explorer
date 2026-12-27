@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { api, type SortKey } from '../api'
 import { CsvButton, PrintButton } from '../components/Actions'
 import { GrowthScatter, VenueHeatmap } from '../components/Charts'
@@ -9,13 +8,17 @@ import { useResource } from '../hooks/useResource'
 import { full, percent } from '../lib/format'
 import { navigate } from '../lib/navigate'
 import { useLastCompleteYear } from '../lib/corpus'
+import { readGrowthState } from '../lib/venueGrowth'
 import { useUrlState } from '../lib/urlState'
 
 type View = 'largest' | 'growth' | 'years'
 const VIEWS: { value: View; label: string }[] = [{ value: 'largest', label: 'Largest' }, { value: 'growth', label: 'Growth' }, { value: 'years', label: 'Year by year' }]
+const DEFAULTS = { q: '', view: 'largest', sort: '', order: '', limit: '', offset: '' }
+const NO_GROWTH = { sort: '', order: '', limit: '', offset: '' }
 
 export default function Venues() {
-  const [{ q, view }, setState] = useUrlState({ q: '', view: 'largest' })
+  const [state, setState] = useUrlState(DEFAULTS)
+  const { q, view } = state
   const query = useDebouncedValue(q.trim())
   return (
     <>
@@ -24,8 +27,8 @@ export default function Venues() {
         <input type="search" aria-label="Venue name" placeholder="Venue name, such as ICML or IEEE Trans." value={q} maxLength={120} onChange={e => setState({ q: e.target.value })} />
       </div>
       {query.length >= 2 ? <Found query={query} /> : <>
-        <div className="view-choice"><Choice label="View" value={(VIEWS.some(v => v.value === view) ? view : 'largest') as View} options={VIEWS} onChange={next => setState({ view: next })} /></div>
-        {view === 'growth' ? <Growth /> : view === 'years' ? <YearByYear /> : <Largest />}
+        <div className="view-choice"><Choice label="View" value={(VIEWS.some(v => v.value === view) ? view : 'largest') as View} options={VIEWS} onChange={next => setState({ view: next, ...NO_GROWTH })} /></div>
+        {view === 'growth' ? <Growth filters={state} onChange={setState} /> : view === 'years' ? <YearByYear /> : <Largest />}
       </>}
     </>
   )
@@ -60,10 +63,10 @@ function Largest() {
 // With fewer earlier papers than this, a percentage says more about the small start than about growth.
 const MINIMUM_EARLIER = 100
 
-function Growth() {
-  const [sort, setSort] = useState<{ key: SortKey; order: 'asc' | 'desc' }>({ key: 'growth_rate', order: 'desc' })
-  const [offset, setOffset] = useState(0)
-  const [limit, setLimit] = useState(20)
+function Growth({ filters, onChange }: { filters: typeof DEFAULTS; onChange: (change: Partial<typeof DEFAULTS>) => void }) {
+  const growth = readGrowthState(filters)
+  const sort = { key: growth.sort, order: growth.order }
+  const { offset, limit } = growth
   const largest = useResource('venues:growth:chart', s => api.venueGrowth({ sort: 'recent_publications', order: 'desc', limit: 100, minimum_historical: MINIMUM_EARLIER }, s))
   const state = useResource(`venues:growth:${sort.key}:${sort.order}:${offset}:${limit}`, s => api.venueGrowth({ sort: sort.key, order: sort.order, offset, limit, minimum_historical: MINIMUM_EARLIER }, s))
   const d = largest.data
@@ -77,14 +80,14 @@ function Growth() {
       <Section title="All venues by growth" note={`Only venues with at least ${MINIMUM_EARLIER} papers ${earlier}, so a tiny start does not look like huge growth`}>
         {!state.data ? <Loading {...state} lines={10} /> : <>
           <DataTable rows={state.data.items} rowKey={r => r.id} caption="Venues by growth" sort={sort}
-            onSort={key => { setSort({ key: key as SortKey, order: sort.key === key && sort.order === 'desc' ? 'asc' : 'desc' }); setOffset(0) }}
+            onSort={key => onChange({ sort: key as SortKey, order: sort.key === key && sort.order === 'desc' ? 'asc' : 'desc', offset: '0' })}
             columns={[
               { key: 'name', label: 'Venue', render: r => <a href={`/venues/${r.id}`}>{r.name}</a>, value: r => r.name },
               { key: 'historical_publications', label: `Papers ${earlier}`, wide: true, render: r => full(r.historical_publications), value: r => r.historical_publications, numeric: true },
               { key: 'recent_publications', label: recent, render: r => full(r.recent_publications), value: r => r.recent_publications, numeric: true },
               { key: 'growth_rate', label: 'Change', render: r => percent(r.growth_rate), value: r => r.growth_rate, numeric: true },
             ]} />
-          <Pagination label="venues by growth" total={state.data.total} offset={offset} limit={limit} onChange={(o, l) => { setOffset(o); setLimit(l) }} />
+          <Pagination label="venues by growth" total={state.data.total} offset={offset} limit={limit} onChange={(o, l) => onChange({ offset: String(o), limit: String(l) })} />
         </>}
       </Section>
     </>
