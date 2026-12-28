@@ -8,7 +8,6 @@ import { SearchBar } from '../components/SearchBar'
 import { usePartialNote, YearChart } from '../components/YearChart'
 import { useResource } from '../hooks/useResource'
 import { count, full, percent, years } from '../lib/format'
-import { navigate } from '../lib/navigate'
 
 export default function VenueProfile({ id }: { id: string }) {
   const state = useResource(`venue:${id}`, s => api.venue(id, s))
@@ -36,7 +35,7 @@ function VenuePage({ v }: { v: Profile }) {
       <Columns>
         <div>
           <Section title="Papers each year" note={[v.peak_year && `Most in ${v.peak_year}, with ${full(v.peak_publications)}`, partial].filter(Boolean).join('. ')}>
-            <YearChart caption={`Papers in ${v.name} per year`} data={perYear} onYear={y => navigate(`${papers}&start_year=${y}&end_year=${y}`)} modes={[
+            <YearChart caption={`Papers in ${v.name} per year`} data={perYear} yearHref={y => `${papers}&start_year=${y}&end_year=${y}`} modes={[
               { id: 'papers', label: 'Papers', series: [{ key: 'papers', label: 'Papers' }] },
               { id: 'change', label: 'Change', series: [{ key: 'change', label: 'Change from the year before' }], format: percent, axis: n => `${n}%` },
             ]} />
