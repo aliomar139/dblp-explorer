@@ -9,7 +9,7 @@ import { YearField } from '../components/YearField'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
 import { useCorpus } from '../lib/corpus'
-import { yearValue } from '../lib/filterValues'
+import { nameFilter, yearValue } from '../lib/filterValues'
 import { compact, count } from '../lib/format'
 import { paperFilterIds } from '../lib/paperFilterIds'
 import { paperFilterNames } from '../lib/paperFilterNames'
@@ -64,11 +64,12 @@ export default function Papers() {
   const typed = useDebouncedValue(`${filters.q.trim()}|${filters.start_year}|${filters.end_year}`)
   const [startYear, endYear] = typed.split('|').slice(-2)
   const q = typed.split('|').slice(0, -2).join('|')
+  const { showHint } = nameFilter(filters.q)
   const { limit, offset } = readPagination(filters)
   const order = filters.sort_order === 'asc' ? 'asc' : 'desc'
   const sort = `${filters.sort_by === 'title' ? 'title' : 'year'}-${order}`
   const params = {
-    q: q.length >= 2 ? q : undefined,
+    q: nameFilter(q).query,
     author_id: Number(filters.author_id) || undefined,
     venue_id: Number(filters.venue_id) || undefined,
     record_group: RECORD_GROUPS.find(group => group.key === filters.record_group)?.key,
@@ -101,7 +102,9 @@ export default function Papers() {
         <PrintButton />
       </PageHeader>
       <div className="search" data-large>
-        <input type="search" spellCheck={false} aria-label="Words from the title" placeholder="Words from the title" value={filters.q} maxLength={120} onChange={e => change({ q: e.target.value })} />
+        <input type="search" spellCheck={false} aria-label="Words from the title" placeholder="Words from the title" value={filters.q} maxLength={120} onChange={e => change({ q: e.target.value })}
+          aria-describedby={showHint ? 'paper-title-hint' : undefined} />
+        <p id="paper-title-hint" className="note" role="status">{showHint && 'Type two or more letters to search titles.'}</p>
       </div>
       <div className="filters">
         <PaperFilter label="Researcher" selected={names.author} onRemove={() => change({ author: '', author_id: '' })}>
