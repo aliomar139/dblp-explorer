@@ -54,6 +54,12 @@ function NetworkPage() {
     next.delete('highlight')
     navigate(`/network?${next}`)
   }
+  // Drop only the missing center, so the filters in the address stay as they are.
+  const openWithoutCenter = () => {
+    const next = new URLSearchParams(location.search)
+    next.delete('author')
+    navigate(next.size ? `/network?${next}` : '/network')
+  }
   const found = filters.highlight && g ? g.nodes.filter(n => n.name.toLowerCase().includes(filters.highlight.toLowerCase())).length : undefined
 
   return (
@@ -74,7 +80,13 @@ function NetworkPage() {
         <label className="field"><span>Find in the network{found !== undefined && `, ${found} found`}</span><input type="search" placeholder="Name" value={filters.highlight} onChange={e => setFilters({ highlight: e.target.value })} /></label>
       </div>
 
-      {reversed ? <Empty><p>The first year is after the last year.</p></Empty> : !g ? <Loading {...state} lines={10} /> : (
+      {reversed ? <Empty><p>The first year is after the last year.</p></Empty>
+        : state.status === 404 && author ? (
+          <Empty>
+            <p>There is no researcher with this ID in this database.</p>
+            <button type="button" onClick={openWithoutCenter}>Open the network without this researcher</button>
+          </Empty>
+        ) : !g ? <Loading {...state} lines={10} /> : (
         <Section
           title={center ? `Around ${center.name.replace(/ \d{4}$/, '')}` : 'Coauthor network'}
           note={`${g.truncated ? `The ${g.nodes.length - 1} closest of ${full(g.matching_collaborators)} coauthors` : count(g.nodes.length - 1, 'coauthor')}${start || end ? `, papers from ${start || 'the first year'} to ${end || 'today'}` : ''}. Paper counts per person cover all years.`}
@@ -118,6 +130,7 @@ function NetworkPage() {
 function CoauthorPath({ source, target, name }: { source: string; target: string; name: string }) {
   const state = useResource(`bridge:${source}:${target}`, s => api.bridge(Number(source), Number(target), 5, s))
   const path = state.data
+  if (state.status === 404) return <Empty><p>There is no researcher with this ID in this database.</p></Empty>
   if (state.error) return <Loading {...state} />
   if (!path) return <p>Looking for a coauthor path…</p>
   if (!path.found) return <p>{path.message} <a href={`/authors/${target}`}>View <Name>{name || 'the second researcher'}</Name></a></p>
