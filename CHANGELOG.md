@@ -79,6 +79,9 @@ Thank you to everyone who contributed to this version.
 - Links to the Papers page with a researcher, venue or topic id that cannot exist no longer show an error or a filter that is not used (#138).
 - One letter in the search field of the Venues page shows a hint (#139).
 - The page of a paper, researcher, venue or topic that does not exist says so and links to the list, without a "Try again" button (#142).
+- The assistant finds names typed without their accents. When several names match, it lists them (#151).
+- The assistant understands more questions about how many papers two people wrote together (#152).
+- "Top 5 venues" lists five venues. The assistant's rankings always listed ten (#153).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
