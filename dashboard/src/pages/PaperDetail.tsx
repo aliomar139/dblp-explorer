@@ -1,4 +1,5 @@
-import { api } from '../api'
+import { useState } from 'react'
+import { api, type PublicationAuthor } from '../api'
 import { BoardButton, PrintButton } from '../components/Actions'
 import { RecordList, TypeMark } from '../components/Lists'
 import { Loading, Name, Section, usePageTitle } from '../components/Page'
@@ -19,9 +20,7 @@ export default function PaperDetail({ id }: { id: string }) {
       <header className="page-header paper-header">
         <p className="paper-kind"><TypeMark type={paper.type} />{recordLabel(paper.type, paper.venue_name)}{paper.venue_name && <>, <a href={`/venues/${paper.venue_id}`}>{paper.venue_name}</a></>}{paper.year && `, ${paper.year}`}</p>
         <h1>{paperTitle(paper.title)}</h1>
-        <p className="paper-authors">
-          {paper.authors.length ? paper.authors.map((a, i) => <span key={a.author_id}>{i > 0 && ', '}<a href={`/authors/${a.author_id}`}><Name>{a.name}</Name></a></span>) : 'DBLP lists no authors for this record.'}
-        </p>
+        <PaperAuthors key={paper.publication_id} authors={paper.authors} />
         <div className="actions">
           <BoardButton item={{ key: `paper:${paper.publication_id}`, type: 'paper', id: paper.publication_id, title: paperTitle(paper.title), subtitle: source, recordType: paper.type, href: `/papers/${paper.publication_id}` }} />
           {paper.dblp_url && <a className="button" href={paper.dblp_url} target="_blank" rel="noopener noreferrer">Open in DBLP</a>}
@@ -40,5 +39,18 @@ export default function PaperDetail({ id }: { id: string }) {
         </Section>
       )}
     </>
+  )
+}
+
+const SHOWN_AUTHORS = 20
+
+function PaperAuthors({ authors }: { authors: PublicationAuthor[] }) {
+  const [all, setAll] = useState(false)
+  const visible = all ? authors : authors.slice(0, SHOWN_AUTHORS)
+  return (
+    <p className="paper-authors">
+      {visible.length ? visible.map((a, i) => <span key={a.author_id}>{i > 0 && ', '}<a href={`/authors/${a.author_id}`}><Name>{a.name}</Name></a></span>) : 'DBLP lists no authors for this record.'}
+      {authors.length > SHOWN_AUTHORS && <> <button type="button" className="plain more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${authors.length}`}</button></>}
+    </p>
   )
 }
