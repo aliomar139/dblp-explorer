@@ -371,6 +371,7 @@ h3 + .bar-list { margin-top: 12px; }
   .sidebar, .actions, .search, .filters, .pagination, .chart-tools, .more, .view-choice, .network-tools, .footer, .section-action, .skip-link { display: none !important; }
   .app { display: block; }
   main { max-width: none; padding: 0; }
+  .network-canvas > svg { width: 100%; height: auto; }
   .records li, .rank-list li, tr, .cards > li { break-inside: avoid; }
   a { text-decoration: none; }
 }
