@@ -26,6 +26,8 @@ Thank you to everyone who contributed to this version.
 - A filter for the most frequent topic on the Researchers page (#135).
 - The venue chosen for a comparison is kept in the address, so it stays when you reload, go back or share the link (#132).
 - The page of a paper shows the first 20 authors, with a button for all of them (#133).
+- Researchers and venues are found without typing the accents of their names, so "Ugur Cetintemel" finds "Ugur Çetintemel" (#140).
+- A "Copy link" button on the Venues, Topics and Network pages (#141).
 - The README steps are also tested on macOS (#63).
 - Tests for the researcher suggestions, the researcher and venue searches and the longest careers (#75).
 - Tests for the chart axis ranges and year labels (#15).
@@ -73,6 +75,9 @@ Thank you to everyone who contributed to this version.
 - The API no longer warns about a deprecated shutdown function when it starts (#112).
 - The venue growth table says when a link points past its last page, with a button to the first page (#134).
 - The question field of the assistant keeps the keyboard focus, and a double-click on "Ask" no longer stops the question (#136).
+- Links to the Papers page with a researcher, venue or topic id that cannot exist no longer show an error or a filter that is not used (#138).
+- One letter in the search field of the Venues page shows a hint (#139).
+- The page of a paper, researcher, venue or topic that does not exist says so and links to the list, without a "Try again" button (#142).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
