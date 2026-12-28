@@ -106,7 +106,6 @@ Thank you to everyone who contributed to this version.
 - Researcher names with accents are sorted next to their plain letter (#225).
 - The assistant counts the papers of a researcher in one venue (#220) and the coauthors of a researcher (#221).
 - The assistant understands "Show the coauthors of" and "List the coauthors of" (#223), and compares two names without the word "authors" or "venues" (#226).
-- The team sizes on the Overview page say that they are shares of the papers with a listed author (#183).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
