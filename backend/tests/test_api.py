@@ -652,6 +652,32 @@ class IntelligenceAPI(TestCase):
             with self.subTest(question=question):
                 self.assertNotEqual(self.ask(question)['status'], 'answered')
 
+    def test_assistant_understands_largest_venues_and_most_productive_authors(self):
+        for question, expected in (('Largest venues', 'Top venues'), ('Biggest venues', 'Top venues'),
+                                   ('Most productive authors', 'Top authors'),
+                                   ('Most productive researchers', 'Top authors')):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['answer'], self.ask(expected)['answer'])
+                self.assertEqual(answer['calculations'], self.ask(expected)['calculations'])
+        for question, limit in (('5 largest venues', 5), ('3 biggest venues', 3),
+                                ('2 most productive authors', 2), ('4 most productive researchers', 4)):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['calculations'][0]['filters']['limit'], limit)
+                self.assertLessEqual(len(answer['sources']), limit)
+        answer = self.ask('Largest venues in 2000')
+        self.assertEqual(answer['status'], 'answered', answer)
+        filters = answer['calculations'][0]['filters']
+        self.assertEqual(filters['year_from_inclusive'], 2000)
+        self.assertEqual(filters['year_to_inclusive'], 2000)
+        self.assertIn('1 publication', answer['answer'])
+        for question in ('Largest venues about databases', 'Most productive authors about databases'):
+            with self.subTest(question=question):
+                self.assertNotEqual(self.ask(question)['status'], 'answered')
+
     def test_assistant_counts_papers_in_the_dataset(self):
         for question, count, filters in (
             ('How many papers are in the database?', 9, {}),  # includes the undated paper
