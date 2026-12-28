@@ -8,6 +8,7 @@ import { SearchBar } from '../components/SearchBar'
 import { usePartialNote, YearChart } from '../components/YearChart'
 import { useResource } from '../hooks/useResource'
 import { count, full, percent, years } from '../lib/format'
+import { navigate } from '../lib/navigate'
 
 export default function VenueProfile({ id }: { id: string }) {
   const state = useResource(`venue:${id}`, s => api.venue(id, s))
@@ -18,12 +19,13 @@ export default function VenueProfile({ id }: { id: string }) {
 
 function VenuePage({ v }: { v: Profile }) {
   const partial = usePartialNote(v.yearly_growth)
+  const papers = `/papers?venue=${encodeURIComponent(v.name)}&venue_id=${v.id}`
   const perYear = v.yearly_growth.map(y => ({ year: y.year, papers: y.count, change: y.growth_rate }))
   return (
     <>
       <PageHeader title={v.name} note={`${count(v.total_publications, 'paper')} by ${count(v.author_count, 'researcher')}, ${years(v.first_publication_year, v.last_publication_year)}`}>
         <BoardButton item={{ key: `venue:${v.id}`, type: 'venue', id: v.id, title: v.name, subtitle: count(v.total_publications, 'paper'), href: `/venues/${v.id}` }} />
-        <a className="button" href={`/papers?venue=${encodeURIComponent(v.name)}&venue_id=${v.id}`}>See the papers</a>
+        <a className="button" href={papers}>See the papers</a>
         <CsvButton name={`${v.name} per year`} rows={perYear} columns={[
           { label: 'Year', value: y => y.year },
           { label: 'Papers', value: y => y.papers },
@@ -34,7 +36,7 @@ function VenuePage({ v }: { v: Profile }) {
       <Columns>
         <div>
           <Section title="Papers each year" note={[v.peak_year && `Most in ${v.peak_year}, with ${full(v.peak_publications)}`, partial].filter(Boolean).join('. ')}>
-            <YearChart caption={`Papers in ${v.name} per year`} data={perYear} modes={[
+            <YearChart caption={`Papers in ${v.name} per year`} data={perYear} onYear={y => navigate(`${papers}&start_year=${y}&end_year=${y}`)} modes={[
               { id: 'papers', label: 'Papers', series: [{ key: 'papers', label: 'Papers' }] },
               { id: 'change', label: 'Change', series: [{ key: 'change', label: 'Change from the year before' }], format: percent, axis: n => `${n}%` },
             ]} />
