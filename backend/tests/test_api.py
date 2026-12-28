@@ -336,19 +336,22 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(v['top_topics'], [])
         self.assertIsNone(v['first_publication_year'])
 
-    def test_venue_trends_keep_commas_in_repeated_names(self):
+    def test_venue_trends_and_heatmap_keep_commas_in_repeated_names(self):
         with duckdb.connect() as db:
             db.execute("CREATE TABLE venues(venue_id INT, name VARCHAR)")
             db.execute("INSERT INTO venues VALUES (1, 'A, B'), (2, 'C'), (3, 'D')")
             db.execute("CREATE TABLE publications(venue_id INT, year INT)")
             db.execute("INSERT INTO publications VALUES (1, 2020), (2, 2021), (3, 2022)")
-            with patch('backend.app.services.duckdb.get_connection', return_value=db):
-                rows = self.get('/api/venues/trends?venues=D&venue=A%2C%20B&venue=C')
+            with patch('backend.app.services.duckdb.get_connection', side_effect=db.cursor):
+                params = '?venues=D&venue=A%2C%20B&venue=C'
+                rows = self.get('/api/venues/trends' + params)
+                heatmap = self.get('/api/venues/heatmap' + params)
         self.assertEqual(rows, [
             {'year': 2020, 'venue': 'A, B', 'count': 1},
             {'year': 2021, 'venue': 'C', 'count': 1},
             {'year': 2022, 'venue': 'D', 'count': 1},
         ])
+        self.assertEqual(heatmap, rows)
 
     def test_venue_trends_legacy_names_and_limit(self):
         url = '/api/venues/trends'
@@ -358,6 +361,14 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(self.client.get(url, params={'venue': names}).status_code, 200)
         self.assertEqual(self.client.get(url, params={'venue': names + ['extra']}).status_code, 422)
         self.assertEqual(self.client.get(url, params={'venue': names, 'venues': 'extra'}).status_code, 422)
+
+    def test_venue_heatmap_counts_distinct_names_across_both_parameters(self):
+        url = '/api/venues/heatmap'
+        names = [str(i) for i in range(19)]
+        params = {'venues': ','.join(names), 'venue': [' 0 ', 'A, B']}
+        self.assertEqual(self.client.get(url, params=params).status_code, 200)
+        params['venue'].append('extra')
+        self.assertEqual(self.client.get(url, params=params).status_code, 422)
 
     def test_rising_boundaries_and_zero_history(self):
         d = self.get('/api/authors/rising?minimum_recent=1')

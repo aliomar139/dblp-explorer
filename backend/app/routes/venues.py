@@ -27,15 +27,18 @@ def growth(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0, le
     return growth_page('venues', limit, offset, sort, order, minimum_recent, minimum_historical)
 
 
+def _selected_venues(venues: str | None, venue: list[str] | None, limit: int, maximum: int) -> list[str]:
+    names = (venues or '').split(',') + (venue or [])
+    selected = list(dict.fromkeys(s.strip() for s in names if s.strip()))
+    if len(selected) > maximum:
+        raise HTTPException(422, f'Select at most {maximum} venues')
+    return selected or [r['name'] for r in top(limit)]
+
+
 @router.get('/trends')
 def trends(venues: str | None = Query(None, max_length=1500), limit: int = Query(6, ge=1, le=12),
            venue: list[str] | None = Query(None, description='Repeat for each venue name, including names with commas')):
-    names = (venues or '').split(',') + (venue or [])
-    selected = list(dict.fromkeys(s.strip() for s in names if s.strip()))
-    if len(selected) > 12:
-        raise HTTPException(422, 'Select at most 12 venues')
-    if not selected:
-        selected = [r['name'] for r in top(limit)]
+    selected = _selected_venues(venues, venue, limit, maximum=12)
     if not selected:
         return []
     marks = ','.join('?' for _ in selected)
@@ -46,14 +49,11 @@ def trends(venues: str | None = Query(None, max_length=1500), limit: int = Query
 
 @router.get('/heatmap', response_model=list[VenueHeatmapPoint])
 def heatmap(venues: str | None = Query(None, max_length=1500), limit: int = Query(12, ge=1, le=20),
-            start_year: int = Query(2005, ge=1950, le=2100), end_year: int = Query(2025, ge=1950, le=2100)):
+            start_year: int = Query(2005, ge=1950, le=2100), end_year: int = Query(2025, ge=1950, le=2100),
+            venue: list[str] | None = Query(None, description='Repeat for each venue name, including names with commas')):
     if start_year > end_year:
         raise HTTPException(422, 'Start year must not exceed end year')
-    selected = list(dict.fromkeys(s.strip() for s in (venues or '').split(',') if s.strip()))
-    if len(selected) > 20:
-        raise HTTPException(422, 'Select at most 20 venues')
-    if not selected:
-        selected = [r['name'] for r in top(limit)]
+    selected = _selected_venues(venues, venue, limit, maximum=20)
     if not selected:
         return []
     marks = ','.join('?' for _ in selected)
