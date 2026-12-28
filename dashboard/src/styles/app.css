@@ -373,4 +373,5 @@ h3 + .bar-list { margin-top: 12px; }
   main { max-width: none; padding: 0; }
   .records li, .rank-list li, tr, .cards > li { break-inside: avoid; }
   a { text-decoration: none; }
+  .bar-list i, .bar-list b, .type-mark { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
