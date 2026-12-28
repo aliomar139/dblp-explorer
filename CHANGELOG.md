@@ -101,6 +101,11 @@ Thank you to everyone who contributed to this version.
 - `/api/publications/search` answers with an error when the first year is after the last year. It returned no papers (#213).
 - One letter in the title search of the Papers page shows a hint (#218).
 - The venue growth chart and the topic charts have a name for screen readers (#215).
+- The keyboard focus stays on the button in use when you change the page or order on the Papers and Researchers pages, and on the first and last page of every table (#224).
+- Venues are found with the words in any order, and words in double quotes stay together (#222).
+- Researcher names with accents are sorted next to their plain letter (#225).
+- The assistant counts the papers of a researcher in one venue (#220) and the coauthors of a researcher (#221).
+- The assistant understands "Show the coauthors of" and "List the coauthors of" (#223), and compares two names without the word "authors" or "venues" (#226).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
