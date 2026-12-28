@@ -727,6 +727,24 @@ class IntelligenceAPI(TestCase):
         self.assertIn('category', dist[0])
         self.assertIn('percentage', dist[0])
 
+    def test_publication_search_query_length(self):
+        url = '/api/publications/search'
+        for q in ('x', ' x '):
+            with self.subTest(q=q):
+                response = self.client.get(url, params={'q': q})
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()['detail'], 'Enter at least two non-space characters')
+        unfiltered = self.get(url)
+        self.assertEqual(unfiltered['total'], 9)
+        for q in ('', '   '):
+            with self.subTest(q=q):
+                self.assertEqual(self.client.get(url, params={'q': q}).json(), unfiltered)
+        for q in ('Qu', ' Qu ', '"Quantum Algorithms"'):
+            with self.subTest(q=q):
+                response = self.client.get(url, params={'q': q})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([item['publication_id'] for item in response.json()['items']], [1])
+
     def test_publications_growth_and_types_timeline(self):
         growth = self.get('/api/publications/growth')
         self.assertIsInstance(growth, list)

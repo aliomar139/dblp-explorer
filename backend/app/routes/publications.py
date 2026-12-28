@@ -38,7 +38,7 @@ def search_publications(
     clauses = []
     params = []
 
-    if q and len(q.strip()) >= 2:
+    if q and q.strip():
         terms = title_terms(q)
         clauses.extend(["p.title ILIKE ? ESCAPE '!'"] * len(terms))
         params.extend(terms)
