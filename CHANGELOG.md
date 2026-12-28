@@ -112,6 +112,7 @@ Thank you to everyone who contributed to this version.
 - The team sizes on the Overview page say that they are shares of the papers with a listed author (#231).
 - The search on the Overview page finds topics. In the search dialog, the other results still appear if the topics cannot be loaded (#233).
 - Screen readers announce the number of search results, or that nothing was found (#234).
+- The assistant understands "Papers shared by A and B" and "Shared papers of A and B" (#236).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
