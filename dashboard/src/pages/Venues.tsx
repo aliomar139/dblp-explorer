@@ -1,5 +1,5 @@
 import { api, type SortKey } from '../api'
-import { CsvButton, PrintButton } from '../components/Actions'
+import { CopyLinkButton, CsvButton, PrintButton } from '../components/Actions'
 import { GrowthScatter, VenueHeatmap } from '../components/Charts'
 import { DataTable, Pagination, PastLastPage } from '../components/DataTable'
 import { Choice, Loading, PageHeader, Section } from '../components/Page'
@@ -22,7 +22,9 @@ export default function Venues() {
   const query = useDebouncedValue(q.trim())
   return (
     <>
-      <PageHeader title="Venues" note="Conferences, journals and preprint servers, under the short names DBLP uses" />
+      <PageHeader title="Venues" note="Conferences, journals and preprint servers, under the short names DBLP uses">
+        <CopyLinkButton />
+      </PageHeader>
       <div className="search" data-large>
         <input type="search" aria-label="Venue name" placeholder="Venue name, such as ICML or IEEE Trans." value={q} maxLength={120} onChange={e => setState({ q: e.target.value })} />
       </div>

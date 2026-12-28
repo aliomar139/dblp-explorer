@@ -1,5 +1,5 @@
 import { api, type Topic } from '../api'
-import { CsvButton, PrintButton } from '../components/Actions'
+import { CopyLinkButton, CsvButton, PrintButton } from '../components/Actions'
 import { SmallMultiples } from '../components/Charts'
 import { DataTable } from '../components/DataTable'
 import { Loading, PageHeader, Section } from '../components/Page'
@@ -32,7 +32,9 @@ export default function Topics() {
 
   return (
     <>
-      <PageHeader title="Topics" note={topics.data ? `${topics.data.length} topics, matched from words in paper titles. Most papers match none.` : 'Matched from words in paper titles'} />
+      <PageHeader title="Topics" note={topics.data ? `${topics.data.length} topics, matched from words in paper titles. Most papers match none.` : 'Matched from words in paper titles'}>
+        <CopyLinkButton />
+      </PageHeader>
       <Section title="Papers per year, side by side" note={`1990 to ${end}, all on the same scale. Choose up to ${MAX_TOPICS} in the list below.`}>
         {topics.data && timeline.data ? <SmallMultiples groups={groups} from={1990} to={end} onRemove={toggle} /> : <Loading {...(topics.error ? topics : timeline)} lines={8} />}
       </Section>

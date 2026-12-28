@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../api'
+import { CopyLinkButton } from '../components/Actions'
 import { BarList } from '../components/Charts'
 import { DataTable } from '../components/DataTable'
 import { RankList } from '../components/Lists'
@@ -57,7 +58,9 @@ function NetworkPage() {
 
   return (
     <>
-      <PageHeader title="Network" note="Who writes with whom. Search a researcher to put them in the center." />
+      <PageHeader title="Network" note="Who writes with whom. Search a researcher to put them in the center.">
+        <CopyLinkButton />
+      </PageHeader>
       <SearchBar large label="Researcher" onAuthor={a => centerOn(String(a.author_id))} />
       <div className="filters">
         <label className="field"><span>Papers together</span>
