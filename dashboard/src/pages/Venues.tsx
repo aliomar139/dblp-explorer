@@ -1,7 +1,7 @@
 import { api, type SortKey } from '../api'
 import { CsvButton, PrintButton } from '../components/Actions'
 import { GrowthScatter, VenueHeatmap } from '../components/Charts'
-import { DataTable, Pagination } from '../components/DataTable'
+import { DataTable, Pagination, PastLastPage } from '../components/DataTable'
 import { Choice, Loading, PageHeader, Section } from '../components/Page'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
@@ -78,7 +78,9 @@ function Growth({ filters, onChange }: { filters: typeof DEFAULTS; onChange: (ch
         <GrowthScatter data={d.items} recent={recent} earlier={earlier} onSelect={id => navigate(`/venues/${id}`)} />
       </Section>
       <Section title="All venues by growth" note={`Only venues with at least ${MINIMUM_EARLIER} papers ${earlier}, so a tiny start does not look like huge growth`}>
-        {!state.data ? <Loading {...state} lines={10} /> : <>
+        {!state.data ? <Loading {...state} lines={10} />
+          : state.data.total > 0 && offset >= state.data.total ? <PastLastPage onFirstPage={() => onChange({ offset: '0' })} />
+          : <>
           <DataTable rows={state.data.items} rowKey={r => r.id} caption="Venues by growth" sort={sort}
             onSort={key => onChange({ sort: key as SortKey, order: sort.key === key && sort.order === 'desc' ? 'asc' : 'desc', offset: '0' })}
             columns={[
