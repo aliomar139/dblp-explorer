@@ -629,6 +629,31 @@ class IntelligenceAPI(TestCase):
                     self.assertIn('1 publication', answer['answer'])
                     self.assertNotIn('1 publications', answer['answer'])
 
+    def test_assistant_understands_number_words_in_rankings(self):
+        for question, digits in (('Top five venues', 'Top 5 venues'), ('Top three authors', 'Top 3 authors'),
+                                 ('Top ten venues', 'Top 10 venues'), ('Top one venue', 'Top 1 venue')):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['answer'], self.ask(digits)['answer'])
+                self.assertEqual(answer['calculations'], self.ask(digits)['calculations'])
+        for question, limit in (('Which five venues published the most papers?', 5),
+                                ('Five most prolific authors', 5), ('Top five largest venues', 5),
+                                ('Top five venues in 2000', 5)):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['calculations'][0]['filters']['limit'], limit)
+                self.assertLessEqual(len(answer['sources']), limit)
+                if '2000' in question:
+                    self.assertEqual(answer['calculations'][0]['filters']['year_from_inclusive'], 2000)
+        # A number word that is part of a venue name is a condition, not the
+        # length of the list, and another condition is still not dropped.
+        for question in ('Who are the top authors at Five Journal?',
+                         'Top five venues about databases'):
+            with self.subTest(question=question):
+                self.assertNotEqual(self.ask(question)['status'], 'answered')
+
     def test_ranking_headings_name_the_years_counted(self):
         for question, interval in (
             ('Top 5 authors in 2000', 'in 2000'),
