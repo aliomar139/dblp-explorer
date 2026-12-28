@@ -15,7 +15,24 @@ Thank you to everyone who contributed to this version.
 - An "Export CSV" button for the papers per year on the pages of researchers and venues (#59).
 - An export of the shown papers and researchers as CSV (#64).
 - A field to choose a venue on the Papers page (#65).
-- The README steps are also tested on macOS (#63).
+- A link to all matching papers in the search dialog (#90).
+- A venue can be compared with any other venue, not only with six large ones (#92).
+- A filter for the type of paper on the Papers page (#99).
+- The coauthor path between two researchers on the Network page (#111).
+- A "Stop" button for the assistant, which keeps the part of the answer already shown (#114).
+- The main topics of a venue on its page (#117).
+- A click on a year in the chart of a venue opens its papers from that year (#120).
+- The years and decades in the tables of the charts are links, so their papers can be opened with the keyboard (#115).
+- A filter for the most frequent topic on the Researchers page (#135).
+- The venue chosen for a comparison is kept in the address, so it stays when you reload, go back or share the link (#132).
+- The page of a paper shows the first 20 authors, with a button for all of them (#133).
+- Researchers and venues are found without typing the accents of their names, so "Ugur Cetintemel" finds "Ugur Çetintemel" (#140).
+- A "Copy link" button on the Venues, Topics and Network pages (#141).
+- A title search finds papers that contain all the words in any order. Words in double quotes keep their order (#144).
+- Researchers are found with the last name first, as in "Stonebraker, Michael" (#162).
+- Paper titles are found without typing their accents, so "Paul Erdos" finds "Paul Erdős" (#198).
+- The assistant keeps the last question and answer when you open a record and go back, with a "Start again" button (#158).
+- The README steps are also tested on macOS (#63), once a week.
 - Tests for the researcher suggestions, the researcher and venue searches and the longest careers (#75).
 - Tests for the chart axis ranges and year labels (#15).
 - Tests for the record type labels and colors (#24).
@@ -49,6 +66,53 @@ Thank you to everyone who contributed to this version.
 - Links to the Papers and Researchers pages with a page size or position that does not exist no longer show an error. Past the last result, a button leads back to the first page (#61).
 - Topics of a paper with the same confidence score are always shown in the same order (#74).
 - Links to the Network and Researchers pages with filter values that do not exist no longer show an error, and the menus show the value in use (#76).
+- The keyboard focus stays in place when a researcher or venue is chosen or removed on the Papers page (#88).
+- The venue growth table keeps its order and page when you go back or reload (#89).
+- `/api/bridge` returns a shortest path between two researchers. It could return a longer one, or say that there is none. A search that has to read too much now stops with a message (#91).
+- The assistant uses its built-in answers when the language model cannot be reached, and no longer marks an answer that could not be written as answered (#93).
+- The Topics page keeps the chosen field and charts in the address, so they stay when you go back or share the link (#94).
+- The Papers and Network pages say so when a year is not used because it is outside 1800 to 2100 (#95).
+- A link to the page that is already open updates its filters and results (#116).
+- One letter in the name field of the Researchers page shows a hint and keeps the list. It gave an error (#118).
+- The researcher and venue filters on the Papers page show the name from DBLP, not the one in the address (#119).
+- The API answers with a clear error when an offset is too large, and ignores topic ids it cannot read (#113).
+- The API no longer warns about a deprecated shutdown function when it starts (#112).
+- The venue growth table says when a link points past its last page, with a button to the first page (#134).
+- The question field of the assistant keeps the keyboard focus, and a double-click on "Ask" no longer stops the question (#136).
+- Links to the Papers page with a researcher, venue or topic id that cannot exist no longer show an error or a filter that is not used (#138).
+- One letter in the search field of the Venues page shows a hint (#139).
+- The page of a paper, researcher, venue or topic that does not exist says so and links to the list, without a "Try again" button (#142).
+- The assistant finds names typed without their accents. When several names match, it lists them (#151).
+- The assistant understands more questions about how many papers two people wrote together (#152).
+- "Top 5 venues" lists five venues. The assistant's rankings always listed ten (#153).
+- The assistant understands "Who worked with" and similar questions, and writes "1 shared publication" (#161).
+- "Find in the network" finds people without typing the accents of their names (#164).
+- The Network page says when a researcher in the link does not exist, without a "Try again" button (#155).
+- The assistant answers how many papers were published in a year or are in the database. It took "were" for a name, and "total publications in 2010" ignored the year (#199).
+- `/api/publications/search` answers one-letter searches with an error. It ignored them and returned every paper (#197).
+- `/api/venues/heatmap` accepts venues with a comma in their name, with `venue` repeated for each one (#192).
+- Without JavaScript, the page says that it needs it. It was empty (#196).
+- The browser bar on phones follows the theme chosen in the menu, not only the device (#195).
+- The record types on the Overview page are sorted by the name shown (#194).
+- Screen readers announce the chart and table button correctly (#193), and whether a "Show all" list is open (#191).
+- The assistant writes "1 publication" instead of "1 publications" in its counts (#217).
+- The assistant counts conference papers or journal papers when a question asks for them. It gave the number of all papers (#214).
+- The assistant understands decades, as in "Top venues in the 1990s" (#216).
+- `/api/publications/search` answers with an error when the first year is after the last year. It returned no papers (#213).
+- One letter in the title search of the Papers page shows a hint (#218).
+- The venue growth chart and the topic charts have a name for screen readers (#215).
+- The keyboard focus stays on the button in use when you change the page or order on the Papers and Researchers pages, and on the first and last page of every table (#224).
+- Venues are found with the words in any order, and words in double quotes stay together (#222).
+- Researcher names with accents are sorted next to their plain letter (#225).
+- The assistant counts the papers of a researcher in one venue (#220) and the coauthors of a researcher (#221).
+- The assistant understands "Show the coauthors of" and "List the coauthors of" (#223), and compares two names without the word "authors" or "venues" (#226).
+- The first line of the assistant's rankings names the years they cover (#229).
+- The assistant finds venues whose name ends with a period, such as "Proc. VLDB Endow.", when the name ends the question (#232).
+- A year with fewer than four digits, such as "999", shows a message once you leave the field (#230).
+- The team sizes on the Overview page say that they are shares of the papers with a listed author (#231).
+- The search on the Overview page finds topics. In the search dialog, the other results still appear if the topics cannot be loaded (#233).
+- Screen readers announce the number of search results, or that nothing was found (#234).
+- The assistant understands "Papers shared by A and B" and "Shared papers of A and B" (#236).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 

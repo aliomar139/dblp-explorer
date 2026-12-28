@@ -1,3 +1,5 @@
+import type { RecordGroup } from './lib/recordTypes'
+
 const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 
 export type Overview = {
@@ -398,6 +400,15 @@ const GET_CACHE_TTL_MS = 60_000
 const GET_CACHE_MAX_ENTRIES = 128
 const getCache = new Map<string, { expiresAt: number; value: unknown }>()
 
+export class HttpError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const cached = getCache.get(path)
   if (cached && cached.expiresAt > Date.now()) {
@@ -410,7 +421,7 @@ export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${API}${path}`, { signal })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
-    throw new Error(typeof body?.detail === 'string' ? body.detail : `Request failed (${res.status}). Please try again.`)
+    throw new HttpError(res.status, typeof body?.detail === 'string' ? body.detail : `Request failed (${res.status}). Please try again.`)
   }
   const value = await res.json() as T
   getCache.set(path, { expiresAt: Date.now() + GET_CACHE_TTL_MS, value })
@@ -456,9 +467,10 @@ export const api = {
     if (!reader) throw new Error('No readable stream available')
     const decoder = new TextDecoder()
     let buffer = ''
+    let complete = false
     while (true) {
       const { done, value } = await reader.read()
-      if (done) break
+      if (done) return complete
       buffer += decoder.decode(value, { stream: true })
       const lines = buffer.split('\n')
       buffer = lines.pop() ?? ''
@@ -474,6 +486,9 @@ export const api = {
               onInit(data)
             } else if (data.type === 'token') {
               onToken(data.token)
+            } else if (data.type === 'done') {
+              // A connection can close while the answer is still incomplete.
+              complete = true
             } else if (data.type === 'error') {
               failure = data.message
             }
@@ -525,11 +540,12 @@ export const api = {
   types: (signal?: AbortSignal) => get<PublicationType[]>('/api/publications/types', signal),
   typesTimeline: (signal?: AbortSignal) => get<PublicationTypeTimelinePoint[]>('/api/publications/types/timeline', signal),
   authors: (signal?: AbortSignal) => get<Author[]>('/api/authors/top?limit=10', signal),
-  researchersCatalog: (params?: { q?: string; career_stage?: string; min_publications?: number; sort_by?: ResearcherSort; order?: 'asc' | 'desc'; limit?: number; offset?: number }, signal?: AbortSignal) => {
+  researchersCatalog: (params?: { q?: string; career_stage?: string; min_publications?: number; topic_id?: number; sort_by?: ResearcherSort; order?: 'asc' | 'desc'; limit?: number; offset?: number }, signal?: AbortSignal) => {
     const q = new URLSearchParams()
     if (params?.q) q.set('q', params.q)
     if (params?.career_stage) q.set('career_stage', params.career_stage)
     if (params?.min_publications) q.set('min_publications', String(params.min_publications))
+    if (params?.topic_id) q.set('topic_id', String(params.topic_id))
     if (params?.sort_by) q.set('sort_by', params.sort_by)
     if (params?.order) q.set('order', params.order)
     if (params?.limit) q.set('limit', String(params.limit))
@@ -599,12 +615,13 @@ export const api = {
   },
 
   // Publications Search & Detail
-  publicationsSearch: (params?: { q?: string; author_id?: number; topic_id?: number; venue_id?: number; start_year?: number; end_year?: number; sort_by?: string; sort_order?: 'asc' | 'desc'; limit?: number; offset?: number }, signal?: AbortSignal) => {
+  publicationsSearch: (params?: { q?: string; author_id?: number; topic_id?: number; venue_id?: number; record_group?: RecordGroup; start_year?: number; end_year?: number; sort_by?: string; sort_order?: 'asc' | 'desc'; limit?: number; offset?: number }, signal?: AbortSignal) => {
     const q = new URLSearchParams()
     if (params?.q) q.set('q', params.q)
     if (params?.author_id) q.set('author_id', String(params.author_id))
     if (params?.topic_id) q.set('topic_id', String(params.topic_id))
     if (params?.venue_id) q.set('venue_id', String(params.venue_id))
+    if (params?.record_group) q.set('record_group', params.record_group)
     if (params?.start_year) q.set('start_year', String(params.start_year))
     if (params?.end_year) q.set('end_year', String(params.end_year))
     if (params?.sort_by) q.set('sort_by', params.sort_by)

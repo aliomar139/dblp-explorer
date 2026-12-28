@@ -6,11 +6,13 @@ from ..schemas.models import (
     ResearcherCatalogPage
 )
 from ..services.duckdb import query
-from ..services.analytics import activity, growth_page, require_author, search_term
+from ..services.analytics import activity, contains, growth_page, require_author, title_terms
 from ..services.career_analytics import compute_career_intelligence
 from ..services.similarity_analytics import find_similar_researchers
 
 router = APIRouter(prefix='/api/authors', tags=['Researchers'])
+
+_NAME_MATCH = "strip_accents(a.name) ILIKE strip_accents(?) ESCAPE '!'"
 
 
 @router.get('/top', response_model=list[Author])
@@ -18,20 +20,40 @@ def top(limit: int = Query(20, ge=1, le=100)):
     return query('SELECT author_id, name, publication_count AS papers FROM author_stats ORDER BY papers DESC, author_id LIMIT ?', (limit,))
 
 
+def _name_filter(q: str) -> tuple[str, list[str]]:
+    """Match all name parts in any order, including 'Last, First'."""
+    text = ' '.join(word.removesuffix(',') for word in q.split()).strip()
+    # Keep short inputs such as 'A,' literal so a comma cannot bypass the two-character minimum.
+    terms = title_terms(text if len(text) >= 2 else q)
+    return ' AND '.join([_NAME_MATCH] * len(terms)), terms
+
+
 @router.get('/search', response_model=list[Author])
 def search(q: str = Query(min_length=2, max_length=120), limit: int = Query(20, ge=1, le=50)):
-    return query("SELECT author_id, name, publication_count AS papers FROM author_stats WHERE name ILIKE ? ESCAPE '!' ORDER BY papers DESC, author_id LIMIT ?", (search_term(q), limit))
+    matches, terms = _name_filter(q)
+    return query(f"""SELECT author_id, name, publication_count AS papers
+        FROM author_stats a
+        WHERE {matches}
+        ORDER BY papers DESC, author_id LIMIT ?""", (*terms, limit))
 
 
 @router.get('/suggest', response_model=list[Author])
 def suggest(q: str = Query(min_length=1, max_length=120), limit: int = Query(8, ge=1, le=20)):
-    """Return a small prefix-matched author list for typeahead controls."""
-    value = q.strip().replace('!', '!!').replace('%', '!%').replace('_', '!_')
-    return query("""SELECT author_id, name, publication_count AS papers
-        FROM author_stats
-        WHERE name ILIKE ? ESCAPE '!'
-        ORDER BY CASE WHEN lower(name) = lower(?) THEN 0 ELSE 1 END, papers DESC, author_id
-        LIMIT ?""", (f'{value}%', q.strip(), limit))
+    """Rank exact names before prefixes, then other matches. Keep one-letter searches prefix-only."""
+    value = q.strip()
+    prefix = contains(value).removeprefix('%')
+    if len(value) < 2:
+        matches, terms = _NAME_MATCH, [prefix]
+    else:
+        matches, terms = _name_filter(value)
+    return query(f"""SELECT author_id, name, publication_count AS papers
+        FROM author_stats a
+        WHERE {matches}
+        ORDER BY CASE WHEN lower(name) = lower(?) THEN 0
+                      WHEN lower(strip_accents(name)) = lower(strip_accents(?)) THEN 1
+                      WHEN {_NAME_MATCH} THEN 2
+                      ELSE 3 END, papers DESC, author_id
+        LIMIT ?""", (*terms, value, value, prefix, limit))
 
 
 @router.get('/catalog', response_model=ResearcherCatalogPage)
@@ -39,25 +61,32 @@ def catalog(
     q: str | None = Query(None, max_length=120),
     career_stage: Literal['All', 'Early-Career', 'Mid-Career', 'Senior'] = 'All',
     min_publications: int = Query(1, ge=1, le=10000),
+    topic_id: int | None = Query(None, ge=1, le=2**63 - 1),
     sort_by: Literal['name', 'papers'] = 'papers',
     order: Literal['asc', 'desc'] = 'desc',
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0, le=10000000)
 ):
-    """Browse and search researchers by name, career stage and publication count."""
+    """Browse and search researchers by name, career stage, publication count and most frequent topic."""
     clauses = ['a.publication_count >= ?']
     params: list[object] = [min_publications]
 
     if q and q.strip():
-        clauses.append("a.name ILIKE ? ESCAPE '!'")
-        params.append(search_term(q.strip()))
+        matches, terms = _name_filter(q)
+        clauses.append(matches)
+        params.extend(terms)
     if career_stage != 'All':
         clauses.append('m.career_stage = ?')
         params.append(career_stage)
+    if topic_id is not None:
+        clauses.append('m.primary_topic = (SELECT topic_name FROM topics WHERE topic_id = ?)')
+        params.append(topic_id)
 
     where = ' AND '.join(clauses)
     direction = 'ASC' if order == 'asc' else 'DESC'
-    sort_column = {'name': 'a.name', 'papers': 'a.publication_count'}[sort_by]
+    # Fold accents and case for browsing, then preserve deterministic ties across pages.
+    sort_order = (f'strip_accents(lower(a.name)) {direction} NULLS LAST, a.name {direction} NULLS LAST'
+                  if sort_by == 'name' else f'a.publication_count {direction} NULLS LAST')
 
     total = query(f'''
         SELECT COUNT(*) AS total
@@ -77,7 +106,7 @@ def catalog(
         FROM author_stats a
         LEFT JOIN author_momentum m USING(author_id)
         WHERE {where}
-        ORDER BY {sort_column} {direction} NULLS LAST, a.author_id
+        ORDER BY {sort_order}, a.author_id
         LIMIT ? OFFSET ?
     ''', tuple(params) + (limit, offset))
 
@@ -94,7 +123,7 @@ def rising(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0, le
 @router.get('/momentum', response_model=AuthorMomentumPage)
 def momentum(
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=10000000),
     sort_by: Literal['momentum_score', 'recent_publications', 'damped_growth_rate'] = 'momentum_score',
     order: Literal['asc', 'desc'] = 'desc',
     career_stage: Literal['All', 'Early-Career', 'Mid-Career', 'Senior'] = 'All'

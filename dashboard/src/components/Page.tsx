@@ -15,6 +15,20 @@ export function PageHeader({ title, note, children }: { title: string; note?: Re
   )
 }
 
+export function MissingRecord({ kind }: { kind: 'Paper' | 'Researcher' | 'Venue' | 'Topic' }) {
+  const name = kind.toLowerCase()
+  const list = kind === 'Researcher' ? 'authors' : name + 's'
+  return (
+    <>
+      <PageHeader title={`${kind} not found`} />
+      <Empty>
+        <p>There is no {name} with this ID in this database.</p>
+        <a className="button" href={`/${list}`}>Browse {name}s</a>
+      </Empty>
+    </>
+  )
+}
+
 export function Section({ title, note, action, id, children }: { title: string; note?: ReactNode; action?: ReactNode; id?: string; children: ReactNode }) {
   return (
     <section className="section" id={id}>

@@ -3,10 +3,23 @@ import { api } from '../api'
 import type { NavLink } from '../App'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { paperTitle } from '../lib/format'
+import { matchingTopics } from '../lib/suggestions'
 import { TypeMark } from './Lists'
 import { Name } from './Page'
 
 type Hit = { href: string; title: string; group: string; type?: string | null }
+
+export function paletteHits(typed: string, pages: NavLink[], records: Hit[]): Hit[] {
+  const hits: Hit[] = [
+    ...pages.filter(p => p.label.toLowerCase().includes(typed.toLowerCase())).map(p => ({ href: p.path, title: p.label, group: 'Pages' })),
+    ...records,
+  ]
+  // Enter follows the first link, so keep the full search after any suggestions.
+  if (typed.length >= 2) {
+    hits.push({ href: `/papers?q=${encodeURIComponent(typed)}`, title: `Search all papers for “${typed}”`, group: 'Search' })
+  }
+  return hits
+}
 
 export function CommandPalette({ pages, onClose }: { pages: NavLink[]; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -23,13 +36,13 @@ export function CommandPalette({ pages, onClose }: { pages: NavLink[]; onClose: 
   useEffect(() => {
     if (query.length < 2) return
     const controller = new AbortController()
-    Promise.all([api.search(query, controller.signal), api.topics(undefined, controller.signal)])
+    Promise.all([api.search(query, controller.signal), matchingTopics(query, controller.signal)])
       .then(([result, topics]) => {
         if (controller.signal.aborted) return
         setFound({ query, hits: [
           ...result.authors.slice(0, 6).map(a => ({ href: `/authors/${a.author_id}`, title: a.name, group: 'Researchers' })),
           ...(result.papers ?? []).slice(0, 6).map(p => ({ href: `/papers/${p.publication_id}`, title: paperTitle(p.title), group: 'Papers', type: p.type ?? '' })),
-          ...topics.filter(t => t.topic_name.toLowerCase().includes(query.toLowerCase())).slice(0, 6).map(t => ({ href: `/topics/${t.topic_id}`, title: t.topic_name, group: 'Topics' })),
+          ...topics.map(t => ({ href: `/topics/${t.topic_id}`, title: t.topic_name, group: 'Topics' })),
           ...result.venues.slice(0, 6).map(v => ({ href: `/venues/${v.venue_id}`, title: v.name, group: 'Venues' })),
         ] })
       })
@@ -39,14 +52,11 @@ export function CommandPalette({ pages, onClose }: { pages: NavLink[]; onClose: 
 
   const typed = text.trim()
   const ready = found.query === typed
-  const hits: Hit[] = [
-    ...pages.filter(p => p.label.toLowerCase().includes(typed.toLowerCase())).map(p => ({ href: p.path, title: p.label, group: 'Pages' })),
-    ...(ready ? found.hits : []),
-  ]
+  const hits = paletteHits(typed, pages, ready ? found.hits : [])
   const status = typed.length < 2 ? 'Type two letters or more to search the records.'
     : !ready ? 'Searching'
     : found.error ? 'Search did not work. Check that the backend is running.'
-    : hits.length ? '' : 'Nothing found. Try fewer words or another spelling.'
+    : hits.length === 1 ? 'No matching suggestions.' : ''
 
   return (
     <dialog ref={dialog} className="palette" aria-label="Search everything" onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose() }} onKeyDown={e => {

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, type Overview as Corpus } from './api'
 import { Empty, Loading, PageHeader } from './components/Page'
 import { CorpusContext } from './lib/corpus'
+import { navigate } from './lib/navigate'
 import { useTheme, type Theme } from './lib/theme'
 
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(m => ({ default: m.CommandPalette })))
@@ -90,8 +91,7 @@ export default function App() {
       const url = new URL(link.href)
       if (url.origin !== location.origin || url.hash) return
       e.preventDefault()
-      history.pushState({}, '', url.pathname + url.search)
-      change()
+      navigate(url.pathname + url.search)
     }
 
     window.addEventListener('popstate', change)

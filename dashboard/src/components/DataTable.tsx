@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { pageSizes } from '../lib/pagination'
 import { Empty } from './Page'
 
@@ -26,23 +26,26 @@ export function PastLastPage({ onFirstPage }: { onFirstPage: () => void }) {
 export function Pagination({ label, total, offset, limit, onChange }: { label: string; total: number; offset: number; limit: number; onChange: (offset: number, limit: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / limit))
   const page = Math.floor(offset / limit) + 1
+  const pageField = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => { if (pageField.current) pageField.current.value = String(page) }, [page, offset, limit])
   const jump = (input: HTMLInputElement) => {
     const n = Number(input.value)
     if (Number.isInteger(n) && n >= 1 && n <= pages) { if (n !== page) onChange((n - 1) * limit, limit) }
     else input.value = String(page)
   }
+  // The buttons use aria-disabled because the browser takes the focus away from a disabled button.
   return (
     <nav className="pagination" aria-label={`Pages of ${label}`}>
       <span aria-live="polite">{total ? offset + 1 : 0} to {Math.min(offset + limit, total)} of {total.toLocaleString('en-US')}</span>
       <label>Per page
         <select value={limit} onChange={e => onChange(0, Number(e.target.value))}>{pageSizes.map(n => <option key={n}>{n}</option>)}</select>
       </label>
-      <button type="button" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit), limit)}>Previous</button>
+      <button type="button" aria-disabled={offset === 0} onClick={() => { if (offset > 0) onChange(Math.max(0, offset - limit), limit) }}>Previous</button>
       <label>Page
-        <input key={`${offset}-${limit}`} type="number" min={1} max={pages} defaultValue={page} onBlur={e => jump(e.target)} onKeyDown={e => { if (e.key === 'Enter') jump(e.currentTarget) }} />
+        <input ref={pageField} type="number" min={1} max={pages} defaultValue={page} onBlur={e => jump(e.target)} onKeyDown={e => { if (e.key === 'Enter') jump(e.currentTarget) }} />
       </label>
       <span>of {pages.toLocaleString('en-US')}</span>
-      <button type="button" disabled={offset + limit >= total} onClick={() => onChange(offset + limit, limit)}>Next</button>
+      <button type="button" aria-disabled={offset + limit >= total} onClick={() => { if (offset + limit < total) onChange(offset + limit, limit) }}>Next</button>
     </nav>
   )
 }

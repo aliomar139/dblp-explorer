@@ -18,10 +18,12 @@ def clear_cache():
         _cache.clear()
 
 
-def query(sql: str, params: tuple[Any, ...] = ()) -> list[dict]:
+def query(sql: str, params: tuple[Any, ...] = (), *, cache: bool = True) -> list[dict]:
     # SQL is developer-owned; values must always be bound parameters.
     if not sql.lstrip().upper().startswith(("SELECT", "WITH")):
         raise ValueError("Only analytical SELECT queries are permitted")
+    if not cache:
+        return _execute(sql, params)
     key = (sql, params)
     # Cache bookkeeping stays short so read-only requests do not queue behind one query.
     with _lock:
@@ -32,6 +34,16 @@ def query(sql: str, params: tuple[Any, ...] = ()) -> list[dict]:
         if hit:
             del _cache[key]
 
+    rows = _execute(sql, params)
+    with _lock:
+        _cache[key] = (monotonic(), rows)
+        _cache.move_to_end(key)
+        while len(_cache) > MAX_ENTRIES:
+            _cache.popitem(last=False)
+    return rows
+
+
+def _execute(sql: str, params: tuple[Any, ...]) -> list[dict]:
     # Keep the cache lock out of the database call. DuckDB opens read-only
     # connections per request, so unrelated analytical queries can run together.
     with closing(get_connection()) as db:
@@ -43,14 +55,7 @@ def query(sql: str, params: tuple[Any, ...] = ()) -> list[dict]:
             values = [list(value) if isinstance(value, tuple) else value for value in params]
             result = db.execute(sql, values)
             names = [col[0] for col in result.description]
-            rows = [dict(zip(names, row)) for row in result.fetchall()]
+            return [dict(zip(names, row)) for row in result.fetchall()]
         finally:
             timer.cancel()
             timer.join()
-
-    with _lock:
-        _cache[key] = (monotonic(), rows)
-        _cache.move_to_end(key)
-        while len(_cache) > MAX_ENTRIES:
-            _cache.popitem(last=False)
-    return rows

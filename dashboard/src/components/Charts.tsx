@@ -3,6 +3,7 @@ import type { Decade, GrowthRow, VenueHeatmapPoint } from '../api'
 import { axisFor, yearTicks } from '../lib/axis'
 import { compact, full, percent } from '../lib/format'
 import { useLastCompleteYear } from '../lib/corpus'
+import { Empty } from './Page'
 import { ChartTooltip, Legend, TICK } from './YearChart'
 
 /** Shares of a whole as labelled bars. Plain HTML, so it reads as a list. */
@@ -51,23 +52,28 @@ export function CompareChart({ data, names }: { data: { year: number; venue: str
   const shown = data.filter(d => d.year <= lastComplete)
   // A venue without a row for a year had no papers, unless the year is outside its lifetime.
   const life = names.map(name => shown.filter(d => d.venue === name).map(d => d.year))
+  const missing = life.findIndex(years => !years.length)
+  if (missing >= 0) return (
+    <Empty><p className="venue-compare-label">{names[missing]} has no dated papers through {lastComplete}.
+      {missing === 1 && ' Check the venue name or choose another venue.'}</p></Empty>
+  )
   const start = Math.min(...life.flat()), end = Math.max(...life.flat())
   const rows = Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i).map(year => ({
     year,
     ...Object.fromEntries(names.map((name, n) => [n, year < life[n][0] || year > life[n][life[n].length - 1] ? null : shown.find(d => d.year === year && d.venue === name)?.count ?? 0])),
   }))
-  const series = names.map((label, i) => ({ key: String(i), label, color: i ? 'var(--bar-2)' : 'var(--text)' }))
+  const series = names.map((label, i) => ({ key: String(i), label, color: i ? 'var(--bar-2)' : 'var(--text)', singleYear: life[i].length === 1 }))
   return (
     <>
       <Legend series={series} />
       <div className="chart-area" style={{ height: 260 }} role="group" aria-label={`Papers per year in ${names.join(' and ')}. Use the arrow keys to read each year.`}>
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+          <LineChart data={rows} margin={{ left: 0, right: 16, top: 8, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--line)" />
             <XAxis dataKey="year" tick={TICK} tickLine={false} axisLine={false} ticks={yearTicks(start, end)} interval={0} />
             <YAxis width={48} tick={TICK} tickFormatter={compact} tickLine={false} axisLine={false} {...axisFor(shown.map(d => d.count))} />
             <Tooltip isAnimationActive={false} cursor={{ stroke: 'var(--line-strong)' }} content={(p: any) => <ChartTooltip {...p} rows={d => series.map(s => ({ label: s.label, value: d[s.key] == null ? 'None' : full(d[s.key]), color: s.color }))} />} />
-            {[...series].reverse().map(s => <Line key={s.key} dataKey={s.key} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 0, fill: s.color }} isAnimationActive={false} />)}
+            {[...series].reverse().map(s => <Line key={s.key} dataKey={s.key} stroke={s.color} strokeWidth={2} dot={s.singleYear ? { r: 3, strokeWidth: 0, fill: s.color } : false} activeDot={{ r: 4, strokeWidth: 0, fill: s.color }} isAnimationActive={false} />)}
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -84,7 +90,7 @@ export function GrowthScatter({ data, recent, earlier, onSelect }: { data: Growt
   const high = 10 ** Math.ceil(Math.log10(Math.max(...values)))
   const axis = { type: 'number' as const, scale: 'log' as const, domain: [low, high], ticks: POWERS.filter(p => p >= low && p <= high), tick: TICK, tickFormatter: compact, tickLine: false, axisLine: false, allowDataOverflow: true }
   return (
-    <div className="chart-area" style={{ height: 380 }}>
+    <div className="chart-area" style={{ height: 380 }} role="group" aria-label={`Papers per venue ${earlier} compared with ${recent}`}>
       <ResponsiveContainer width="100%" height="100%">
         <ScatterChart margin={{ left: 0, right: 16, top: 12, bottom: 20 }}>
           <CartesianGrid stroke="var(--line)" />
@@ -149,7 +155,7 @@ export function SmallMultiples({ groups, from, to, onRemove }: { groups: { id: n
             <a href={`/topics/${g.id}`}>{g.name}</a>
             {groups.length > 1 && <button type="button" className="plain" aria-label={`Remove ${g.name} from the comparison`} onClick={() => onRemove(g.id)}>Remove</button>}
           </header>
-          <div style={{ height: 120 }}>
+          <div style={{ height: 120 }} role="group" aria-label={`Papers per year in ${g.name}`}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={years.map(year => ({ year, count: g.points.find(p => p.year === year)?.count ?? 0 }))} margin={{ left: 0, right: 0, top: 4, bottom: 0 }} barCategoryGap="12%">
                 <CartesianGrid vertical={false} stroke="var(--line)" />

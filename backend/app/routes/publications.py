@@ -4,7 +4,7 @@ from ..schemas.models import (
     PublicationItem, PublicationDetail, PublicationSearchResponse, PublicationAuthor
 )
 from ..services.duckdb import query
-from ..services.analytics import search_term
+from ..services.analytics import title_terms
 
 router = APIRouter(prefix='/api/publications', tags=['Publications'])
 
@@ -15,12 +15,13 @@ def search_publications(
     author_id: int | None = Query(None, ge=1),
     topic_id: int | None = Query(None, ge=1),
     venue_id: int | None = Query(None, ge=1),
+    record_group: Literal['journal', 'conference', 'thesis', 'book'] | None = Query(None),
     start_year: int | None = Query(None, ge=1800, le=2100),
     end_year: int | None = Query(None, ge=1800, le=2100),
     sort_by: Literal['year', 'recent', 'title'] = Query('year'),
     sort_order: Literal['asc', 'desc'] = Query('desc'),
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0)
+    offset: int = Query(0, ge=0, le=10000000)
 ):
     # Sanitize parameter values when invoked directly as Python function
     q = None if not isinstance(q, str) else q
@@ -34,12 +35,16 @@ def search_publications(
     limit = 20 if not isinstance(limit, int) else limit
     offset = 0 if not isinstance(offset, int) else offset
 
+    if start_year is not None and end_year is not None and start_year > end_year:
+        raise HTTPException(422, 'Start year must not exceed end year')
+
     clauses = []
     params = []
 
-    if q and len(q.strip()) >= 2:
-        clauses.append("p.title ILIKE ? ESCAPE '!'")
-        params.append(search_term(q.strip()))
+    if q and q.strip():
+        terms = title_terms(q)
+        clauses.extend(["strip_accents(p.title) ILIKE strip_accents(?) ESCAPE '!'"] * len(terms))
+        params.extend(terms)
 
     if start_year is not None:
         clauses.append("p.year >= ?")
@@ -50,6 +55,17 @@ def search_publications(
     if venue_id is not None:
         clauses.append("p.venue_id = ?")
         params.append(venue_id)
+    if isinstance(record_group, str):
+        # Match dashboard/src/lib/recordTypes.ts, including its fallback for missing types.
+        clauses.append("""
+            CASE
+                WHEN p.type = 'article' THEN 'journal'
+                WHEN p.type = 'inproceedings' THEN 'conference'
+                WHEN p.type IN ('phdthesis', 'mastersthesis') THEN 'thesis'
+                ELSE 'book'
+            END = ?
+        """)
+        params.append(record_group)
     if topic_id is not None:
         clauses.append("p.publication_id IN (SELECT publication_id FROM publication_topics WHERE topic_id = ?)")
         params.append(topic_id)

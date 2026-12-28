@@ -1,4 +1,6 @@
 import logging
+from contextlib import asynccontextmanager
+
 import duckdb
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,16 +11,23 @@ from .routes import (
     data_quality, bridge
 )
 
-app = FastAPI(title='DBLP Explorer API', version='0.1.0')
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        yield
+    finally:
+        # Keep the title index and interpreter lazy until they are needed.
+        from .services.title_retrieval import close_full_title_index
+        from .services.local_query_interpreter import close_interpreter
+
+        try:
+            close_full_title_index()
+        finally:
+            close_interpreter()
 
 
-@app.on_event('shutdown')
-def close_local_retrieval():
-    # The large local sidecar and read-only DuckDB connection are lazy-loaded.
-    from .services.title_retrieval import close_full_title_index
-    close_full_title_index()
-    from .services.local_query_interpreter import close_interpreter
-    close_interpreter()
+app = FastAPI(title='DBLP Explorer API', version='0.1.0', lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

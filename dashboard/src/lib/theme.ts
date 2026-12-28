@@ -19,7 +19,10 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
   useEffect(() => {
     const system = matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
-      document.documentElement.dataset.theme = theme === 'system' ? (system.matches ? 'dark' : 'light') : theme
+      const active = theme === 'system' ? (system.matches ? 'dark' : 'light') : theme
+      document.documentElement.dataset.theme = active
+      const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+      if (color) color.content = active === 'dark' ? '#141415' : '#fafafa'
     }
     apply()
     try {

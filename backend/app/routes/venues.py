@@ -2,7 +2,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Path, Query
 from ..schemas.models import Venue, VenueProfile, GrowthPage, VenueHeatmapPoint
 from ..services.duckdb import query
-from ..services.analytics import activity, growth_page, search_term
+from ..services.analytics import activity, growth_page, title_terms
 
 router = APIRouter(prefix='/api/venues', tags=['Venues'])
 
@@ -16,7 +16,12 @@ def top(limit: int = Query(20, ge=1, le=100), sort: Literal['papers', 'name'] = 
 
 @router.get('/search', response_model=list[Venue])
 def search(q: str = Query(min_length=2, max_length=120), limit: int = Query(20, ge=1, le=50)):
-    return query("SELECT v.venue_id, v.name, s.publication_count AS papers FROM venues v JOIN venue_stats s USING(name) WHERE v.name ILIKE ? ESCAPE '!' ORDER BY papers DESC, v.venue_id LIMIT ?", (search_term(q), limit))
+    terms = title_terms(q)
+    matches = ' AND '.join(["strip_accents(v.name) ILIKE strip_accents(?) ESCAPE '!'"] * len(terms))
+    return query(f"""SELECT v.venue_id, v.name, s.publication_count AS papers
+        FROM venues v JOIN venue_stats s USING(name)
+        WHERE {matches}
+        ORDER BY papers DESC, v.venue_id LIMIT ?""", (*terms, limit))
 
 
 @router.get('/growth', response_model=GrowthPage)
@@ -27,15 +32,18 @@ def growth(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0, le
     return growth_page('venues', limit, offset, sort, order, minimum_recent, minimum_historical)
 
 
+def _selected_venues(venues: str | None, venue: list[str] | None, limit: int, maximum: int) -> list[str]:
+    names = (venues or '').split(',') + (venue or [])
+    selected = list(dict.fromkeys(s.strip() for s in names if s.strip()))
+    if len(selected) > maximum:
+        raise HTTPException(422, f'Select at most {maximum} venues')
+    return selected or [r['name'] for r in top(limit)]
+
+
 @router.get('/trends')
 def trends(venues: str | None = Query(None, max_length=1500), limit: int = Query(6, ge=1, le=12),
            venue: list[str] | None = Query(None, description='Repeat for each venue name, including names with commas')):
-    names = (venues or '').split(',') + (venue or [])
-    selected = list(dict.fromkeys(s.strip() for s in names if s.strip()))
-    if len(selected) > 12:
-        raise HTTPException(422, 'Select at most 12 venues')
-    if not selected:
-        selected = [r['name'] for r in top(limit)]
+    selected = _selected_venues(venues, venue, limit, maximum=12)
     if not selected:
         return []
     marks = ','.join('?' for _ in selected)
@@ -46,14 +54,11 @@ def trends(venues: str | None = Query(None, max_length=1500), limit: int = Query
 
 @router.get('/heatmap', response_model=list[VenueHeatmapPoint])
 def heatmap(venues: str | None = Query(None, max_length=1500), limit: int = Query(12, ge=1, le=20),
-            start_year: int = Query(2005, ge=1950, le=2100), end_year: int = Query(2025, ge=1950, le=2100)):
+            start_year: int = Query(2005, ge=1950, le=2100), end_year: int = Query(2025, ge=1950, le=2100),
+            venue: list[str] | None = Query(None, description='Repeat for each venue name, including names with commas')):
     if start_year > end_year:
         raise HTTPException(422, 'Start year must not exceed end year')
-    selected = list(dict.fromkeys(s.strip() for s in (venues or '').split(',') if s.strip()))
-    if len(selected) > 20:
-        raise HTTPException(422, 'Select at most 20 venues')
-    if not selected:
-        selected = [r['name'] for r in top(limit)]
+    selected = _selected_venues(venues, venue, limit, maximum=20)
     if not selected:
         return []
     marks = ','.join('?' for _ in selected)
@@ -78,6 +83,9 @@ def detail(venue_id: int = Path(ge=1)):
         SELECT c.*, a.name, ROUND(c.papers * 100.0 / NULLIF(?, 0), 2) AS venue_share,
         COUNT(*) OVER() AS author_count FROM counts c JOIN authors a USING(author_id)
         ORDER BY papers DESC, author_id LIMIT 20''', (venue_id, total_pubs))
+    topics = query('''SELECT t.topic_id, t.topic_name, vt.publication_count
+        FROM venue_topics vt JOIN topics t USING(topic_id) WHERE vt.venue_id = ?
+        ORDER BY vt.publication_count DESC, t.topic_id LIMIT 10''', (venue_id,))
     return dict(id=venue_id, name=venues[0]['name'], **summary, yearly_growth=years,
                 peak_year=peak['year'] if peak else None, peak_publications=peak['count'] if peak else None,
-                author_count=authors[0]['author_count'] if authors else 0, top_authors=authors)
+                author_count=authors[0]['author_count'] if authors else 0, top_authors=authors, top_topics=topics)

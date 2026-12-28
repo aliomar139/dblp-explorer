@@ -4,7 +4,9 @@ from __future__ import annotations
 import re
 
 _YEAR = r'(?:19|20)\d{2}'
+DECADE_PHRASE = r'(?:in|during)\s+(?:the\s+)?(?:19|20)\d0s'
 _PATTERNS = (
+    ('decade', re.compile(rf'\b{DECADE_PHRASE}\b', re.I)),
     ('between', re.compile(rf'\bbetween\s+({_YEAR})(?:\s+(?:and|to|through)\s+|\s*[-–—]\s*)({_YEAR})\b', re.I)),
     ('range', re.compile(rf'\bfrom\s+({_YEAR})(?:\s+(?:to|through|until|and)\s+|\s*[-–—]\s*)({_YEAR})\b', re.I)),
     ('before', re.compile(rf'\b(?:before|prior\s+to|earlier\s+than)\s+({_YEAR})\b', re.I)),
@@ -20,7 +22,10 @@ def parse_year_filter(text: str) -> tuple[dict[str, int | str] | None, re.Match[
         match = pattern.search(text)
         if not match:
             continue
-        if kind in {'between', 'range'}:
+        if kind == 'decade':
+            year_from = int(match.group(0)[-5:-1])
+            year_to = year_from + 9
+        elif kind in {'between', 'range'}:
             year_from, year_to = int(match.group(1)), int(match.group(2))
         elif kind == 'before':
             year_from, year_to = None, int(match.group(1)) - 1

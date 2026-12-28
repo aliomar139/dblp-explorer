@@ -5,6 +5,8 @@ from ..services.analytics import require_author
 from ..services.duckdb import query
 
 router = APIRouter(prefix='/api', tags=['Bridge Finder'])
+MAX_BRIDGE_EDGES = 250_000
+Parents = dict[int, tuple[int, int] | None]
 
 
 class BridgeNode(BaseModel):
@@ -28,6 +30,55 @@ class BridgeResponse(BaseModel):
     message: str
 
 
+def _steps_to_root(parent: Parents, node: int):
+    """Yield each edge toward this side's starting author, with its shared paper count."""
+    while parent[node] is not None:
+        previous, weight = parent[node]
+        yield node, previous, weight
+        node = previous
+
+
+def _shortest_bridge(source: int, target: int, max_hops: int) -> list[tuple[int, int, int]]:
+    frontiers = [{source}, {target}]
+    parents: list[Parents] = [{source: None}, {target: None}]
+    remaining = MAX_BRIDGE_EDGES
+
+    # Expanding one complete layer increases the combined search depth by one.
+    # The first intersection therefore gives a shortest path, whichever side grew.
+    for _ in range(max_hops):
+        side = 0 if len(frontiers[0]) <= len(frontiers[1]) else 1
+        frontier = frontiers[side]
+        if not frontier:
+            break
+        parent = parents[side]
+        # One list parameter: with thousands of separate values DuckDB 2 takes over a minute.
+        # Fetch one extra row to detect overflow. Don't cache large intermediate layers.
+        edge_rows = query('''WITH frontier AS (SELECT unnest(?::BIGINT[]) AS id)
+            SELECT author1_id AS source, author2_id AS target, weight
+            FROM author_collaboration
+            WHERE author1_id IN (SELECT id FROM frontier) OR author2_id IN (SELECT id FROM frontier)
+            ORDER BY weight DESC, author1_id, author2_id
+            LIMIT ?''', (tuple(sorted(frontier)), remaining + 1), cache=False)
+        if len(edge_rows) > remaining:
+            raise HTTPException(422, 'Bridge search limit reached before the search could finish.')
+        remaining -= len(edge_rows)
+        next_frontier: set[int] = set()
+        for edge in edge_rows:
+            left, right = edge['source'], edge['target']
+            for current, neighbor in ((left, right), (right, left)):
+                if current in frontier and neighbor not in parent:
+                    parent[neighbor] = (current, edge['weight'])
+                    if neighbor in parents[1 - side]:
+                        path = [(previous, node, weight)
+                                for node, previous, weight in _steps_to_root(parents[0], neighbor)]
+                        path.reverse()
+                        path.extend(_steps_to_root(parents[1], neighbor))
+                        return path
+                    next_frontier.add(neighbor)
+        frontiers[side] = next_frontier
+    return []
+
+
 @router.get('/bridge', response_model=BridgeResponse)
 def find_bridge(
     source: int = Query(ge=1),
@@ -41,55 +92,19 @@ def find_bridge(
         author = query('SELECT author_id, name, publication_count AS papers FROM author_stats WHERE author_id = ?', (source,))[0]
         return dict(found=True, hops=0, nodes=[author], links=[], message='Choose two different researchers to find a bridge.')
 
-    frontier = {source}
-    parent: dict[int, int | None] = {source: None}
-    edge_weights: dict[tuple[int, int], int] = {}
-
-    for _ in range(max_hops):
-        if not frontier:
-            break
-        # One list parameter: with thousands of separate values DuckDB 2 takes over a minute.
-        edge_rows = query('''WITH frontier AS (SELECT unnest(?::BIGINT[]) AS id)
-            SELECT author1_id AS source, author2_id AS target, weight
-            FROM author_collaboration
-            WHERE author1_id IN (SELECT id FROM frontier) OR author2_id IN (SELECT id FROM frontier)
-            ORDER BY weight DESC, author1_id, author2_id
-            LIMIT 10000''', (tuple(sorted(frontier)),))
-        next_frontier: set[int] = set()
-        for edge in edge_rows:
-            left, right = edge['source'], edge['target']
-            for current, neighbor in ((left, right), (right, left)):
-                if current in frontier and neighbor not in parent:
-                    parent[neighbor] = current
-                    edge_weights[(current, neighbor)] = edge['weight']
-                    next_frontier.add(neighbor)
-        if target in parent:
-            break
-        frontier = next_frontier
-
-    if target not in parent:
+    path = _shortest_bridge(source, target, max_hops)
+    if not path:
         return dict(found=False, hops=0, nodes=[], links=[], message=f'No co-authorship path found within {max_hops} steps.')
 
-    ids = []
-    current = target
-    while current is not None:
-        ids.append(current)
-        current = parent[current]
-    ids.reverse()
+    ids = [source] + [right for _, right, _ in path]
     marks = ','.join('?' for _ in ids)
     nodes = query(f'''SELECT author_id, name, publication_count AS papers
         FROM author_stats WHERE author_id IN ({marks})''', tuple(ids))
     node_map = {row['author_id']: row for row in nodes}
-    link_rows = query(f'''SELECT author1_id AS source, author2_id AS target, weight AS shared_papers
-        FROM author_collaboration
-        WHERE author1_id IN ({marks}) AND author2_id IN ({marks})''', tuple(ids) + tuple(ids))
-
-    link_map = {(row['source'], row['target']): row for row in link_rows}
-    link_map.update({(row['target'], row['source']): row for row in link_rows})
     links = []
-    for left, right in zip(ids, ids[1:]):
-        edge = link_map.get((left, right), {'shared_papers': edge_weights.get((left, right), 0)})
-        links.append(dict(source=left, target=right, shared_papers=edge['shared_papers'], explanation=f"{edge['shared_papers']} shared publication{'s' if edge['shared_papers'] != 1 else ''}"))
+    for left, right, weight in path:
+        links.append(dict(source=left, target=right, shared_papers=weight,
+                          explanation=f"{weight} shared publication{'s' if weight != 1 else ''}"))
 
     return dict(
         found=True,

@@ -123,7 +123,7 @@ def _select(sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
 
 
 def resolve_entity(kind: EntityKind, exact_name: str) -> list[Evidence]:
-    """Case-insensitive exact match only; similar names are never substituted."""
+    """Match the whole name, ignoring accents only if the original spelling is absent."""
     if not exact_name.strip() or len(exact_name) > 300:
         return []
     if kind == 'author':
@@ -131,11 +131,21 @@ def resolve_entity(kind: EntityKind, exact_name: str) -> list[Evidence]:
         rows = _select(
             'SELECT author_id, name FROM authors WHERE lower(trim(name)) = lower(trim(?)) '
             'ORDER BY author_id LIMIT 21', (exact_name,))
+        if not rows:
+            rows = _select(
+                'SELECT author_id, name FROM authors '
+                'WHERE lower(strip_accents(trim(name))) = lower(strip_accents(trim(?))) '
+                'ORDER BY author_id LIMIT 21', (exact_name,))
     elif kind == 'venue':
         require_fields('venues', {'venue_id', 'name'})
         rows = _select(
             'SELECT venue_id, name FROM venues WHERE lower(trim(name)) = lower(trim(?)) '
             'ORDER BY venue_id LIMIT 21', (exact_name,))
+        if not rows:
+            rows = _select(
+                'SELECT venue_id, name FROM venues '
+                'WHERE lower(strip_accents(trim(name))) = lower(strip_accents(trim(?))) '
+                'ORDER BY venue_id LIMIT 21', (exact_name,))
     else:
         raise ValueError('Unsupported entity kind')
     if len(rows) > MAX_RESULT_ROWS:
@@ -145,7 +155,7 @@ def resolve_entity(kind: EntityKind, exact_name: str) -> list[Evidence]:
 
 def publication_count(kind: EntityKind, entity_id: int,
                       year_from: int | None = None,
-                      year_to: int | None = None) -> Evidence:
+                      year_to: int | None = None, *, venue_id: int | None = None) -> Evidence:
     if year_from is not None and year_to is not None and year_from > year_to:
         raise ValueError('The starting year must not exceed the ending year')
     require_fields('publications', {'publication_id', 'year', 'venue_id'})
@@ -165,6 +175,13 @@ def publication_count(kind: EntityKind, entity_id: int,
     else:
         raise ValueError('Unsupported entity kind')
     filters: dict[str, Any] = {'entity_id': entity_id}
+    if venue_id is not None:
+        if kind != 'author':
+            raise ValueError('Venue filtering requires an author')
+        where_parts.append('p.venue_id=?')
+        params.append(venue_id)
+        filters['venue_id'] = venue_id
+        description += ' and venue ID'
     if year_from is not None:
         where_parts.append('p.year >= ?'); params.append(year_from)
         filters['year_from_inclusive'] = year_from
@@ -178,11 +195,38 @@ def publication_count(kind: EntityKind, entity_id: int,
     return Evidence('calculation', row, description, filters)
 
 
-def corpus_count() -> Evidence:
-    require_fields('publications', {'publication_id'})
-    row = _select('SELECT count(*) AS publication_count FROM publications')[0]
-    return Evidence('calculation', row,
-                    'COUNT(*) over every stored publication row, including empty-title rows', {})
+def corpus_count(year_from: int | None = None, year_to: int | None = None,
+                 paper_type: str | None = None) -> Evidence:
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise ValueError('The starting year must not exceed the ending year')
+    conditions = []
+    params = []
+    filters = {}
+    if year_from is not None:
+        conditions.append('year >= ?')
+        params.append(year_from)
+        filters['year_from_inclusive'] = year_from
+    if year_to is not None:
+        conditions.append('year <= ?')
+        params.append(year_to)
+        filters['year_to_inclusive'] = year_to
+    has_years = bool(conditions)
+    fields = {'publication_id', 'year'} if has_years else {'publication_id'}
+    if paper_type is not None:
+        record_type = {'conference': 'inproceedings', 'journal': 'article'}[paper_type]
+        fields.add('type')
+        conditions.append('type = ?')
+        params.append(record_type)
+        filters['type'] = record_type
+    require_fields('publications', fields)
+    where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
+    row = _select('SELECT count(*) AS publication_count FROM publications' + where, tuple(params))[0]
+    scope = 'stored publication rows' if has_years else 'every stored publication row'
+    if paper_type is not None:
+        scope = f'stored {paper_type} papers'
+    interval = ' in the requested years' if has_years else ''
+    description = f'COUNT(*) over {scope}{interval}, including empty-title rows'
+    return Evidence('calculation', row, description, filters)
 
 
 def venue_ranking(limit: int = 10, year_from: int | None = None,
@@ -321,6 +365,20 @@ def shared_publications(author_a: int, author_b: int, limit: int = 10) -> Eviden
                     'Distinct publication records shared by the two matched author IDs',
                     {'author_ids': [author_a, author_b], 'limit': limit,
                      'qualification': AUTHOR_IDENTITY_NOTE})
+
+
+def coauthor_count(author_id: int) -> Evidence:
+    """Count each other author once across all papers shared with this author."""
+    require_fields('publication_authors', {'publication_id', 'author_id'})
+    row = _select(
+        'SELECT count(DISTINCT pb.author_id) AS coauthor_count '
+        'FROM publication_authors pa '
+        'JOIN publication_authors pb ON pb.publication_id=pa.publication_id '
+        'WHERE pa.author_id=? AND pb.author_id<>pa.author_id',
+        (author_id,))[0]
+    return Evidence('calculation', row,
+                    'Distinct author IDs sharing a publication with the resolved author, excluding that author',
+                    {'author_id': author_id, 'qualification': AUTHOR_IDENTITY_NOTE})
 
 
 def author_collaborators(author_id: int, limit: int = 10) -> Evidence:

@@ -18,7 +18,7 @@ from ..schemas.models import AssistantCalculation, AssistantSource
 from ..services.local_query_interpreter import (
     INTERPRETER_VERSION, interpret_question,
 )
-from ..services.year_filters import parse_year_filter, strip_year_filter
+from ..services.year_filters import DECADE_PHRASE, parse_year_filter, strip_year_filter
 from ..services.assistant_query_planner import (
     PLANNER_VERSION, generate_grounded_answer, interpret_database_question,
 )
@@ -129,8 +129,9 @@ def _year_bounds(question: str) -> tuple[int | None, int | None]:
     return year_filter.get('year_from'), year_filter.get('year_to')
 
 
-_YEAR_PHRASE = (r'(?:\s+(?:(?:from|between)\s+(?:19|20)\d{2}\s+(?:to|and|through)|in|during|since|before|after)'
-                r'\s+(?:19|20)\d{2})?')
+_YEAR_PHRASE = (rf'(?:\s+(?:{DECADE_PHRASE}|'
+                r'(?:(?:from|between)\s+(?:19|20)\d{2}\s+(?:to|and|through)|in|during|since|before|after)'
+                r'\s+(?:19|20)\d{2}))?')
 # Words that say how to rank or count, not which papers. Anything else in a question is a condition.
 _GENERAL_WORDS = frozenset(
     'a all an and are at by can count database dataset dblp descending did do does find for get give had has have highest i in is '
@@ -200,31 +201,149 @@ def _scope_answer(q: str) -> AssistantQueryResponse | None:
     return None
 
 
-def _resolve(kind: str, name: str) -> tuple[list[tools.Evidence], AssistantQueryResponse | None]:
+def _resolve_entity(kind: str, name: str) -> list[tools.Evidence]:
     found = tools.resolve_entity(kind, name)
+    if not found and not name.endswith('.'):
+        found = tools.resolve_entity(kind, name + '.')
+    return found
+
+
+def _resolve(kind: str, name: str) -> tuple[list[tools.Evidence], AssistantQueryResponse | None]:
+    found = _resolve_entity(kind, name)
     if not found:
         return [], _answer('not_found', f'“{name}” was not found as an exact name in this DBLP dataset.',
                            calculations=[_zero_match_calculation(kind, name)],
                            code='exact_entity_not_found')
     if len(found) > 1:
+        names = ', '.join(dict.fromkeys(item.row['name'] for item in found[:10]))
         return found, _answer('ambiguous',
-                              f'More than one DBLP {kind} record has the exact name “{name}”. Select the intended record.',
+                              f'Multiple DBLP {kind} records match. Select the intended record from {names}.',
                               sources=[_source(item) for item in found[:10]], code='multiple_exact_name_records')
     return found, None
 
 
-def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None, year_to: int | None) -> AssistantQueryResponse:
-    evidence = tools.publication_count(kind, int(found.row[f'{kind}_id']), year_from, year_to)
+def _comparison_kind(names: list[str]) -> tuple[str | None, AssistantQueryResponse | None]:
+    """Find what two names have in common when the question does not say “authors” or “venues”."""
+    first, second = ([kind for kind in ('author', 'venue') if _resolve_entity(kind, name)] for name in names)
+    if not first and not second:
+        return None, None
+    if not first or not second:
+        known, missing = (first, names[1]) if first else (second, names[0])
+        return None, _resolve(known[0], missing)[1]
+    shared = [kind for kind in first if kind in second]
+    if len(shared) == 1:
+        return shared[0], None
+    if shared:
+        return None, _answer('ambiguous',
+                             'Both names exist as authors and as venues. Please add the word, as in '
+                             f'“Compare authors {names[0]} and {names[1]}” or “Compare venues {names[0]} and {names[1]}”.',
+                             code='comparison_kind_required')
+    return None, _answer('outside_scope',
+                         'One of these names is an author and the other is a venue. Only two authors or two venues can be compared.',
+                         code='comparison_kinds_differ')
+
+
+def _counted(count: int, noun: str) -> str:
+    return f"{count:,} {noun}{'' if count == 1 else 's'}"
+
+
+def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None,
+                        year_to: int | None, venue: tools.Evidence | None = None) -> AssistantQueryResponse:
+    sources = [_source(found)]
+    location = ''
+    if venue is not None:
+        sources.append(_source(venue))
+        location = f" in {venue.row['name']}"
+    evidence = tools.publication_count(kind, int(found.row[f'{kind}_id']), year_from, year_to,
+                                       venue_id=int(venue.row['venue_id']) if venue else None)
     interval = ''
     if year_from is not None or year_to is not None:
         interval = f" in {year_from}" if year_from == year_to else f" in {year_from if year_from is not None else 'all years'}–{year_to if year_to is not None else 'all years'}"
-    text = f"{found.row['name']} has {int(evidence.row['publication_count']):,} distinct DBLP publications{interval}."
+    text = f"{found.row['name']} has {_counted(int(evidence.row['publication_count']), 'distinct DBLP publication')}{location}{interval}"
+    text = text.removesuffix('.') + '.'
     if kind == 'author':
         text += ' Author names may group homonyms.'
-    return _answer('answered', text, sources=[_source(found)], calculations=[_calculation(evidence)])
+    return _answer('answered', text, sources=sources, calculations=[_calculation(evidence)])
 
 
-def _execute_interpreted_plan(plan: dict) -> AssistantQueryResponse | None:
+def _year_phrase(year_from: int | None, year_to: int | None) -> str:
+    if year_from is not None and year_to is not None:
+        return f' in {year_from}' if year_from == year_to else f' from {year_from} to {year_to}'
+    if year_from is not None:
+        return f' from {year_from} onward'
+    if year_to is not None:
+        return f' through {year_to}'
+    return ''
+
+
+def _corpus_count_answer(year_from: int | None, year_to: int | None,
+                         paper_type: str | None = None) -> AssistantQueryResponse:
+    evidence = tools.corpus_count(year_from, year_to, paper_type)
+    count = int(evidence.row['publication_count'])
+    interval = _year_phrase(year_from, year_to)
+    noun = f'{paper_type} paper' if paper_type else 'publication record'
+    scope = '' if paper_type else ' across stored publication types'
+    return _answer('answered',
+                   f"The active DBLP dataset contains {count:,} {noun}{'s' if count != 1 else ''}{interval}{scope}.",
+                   calculations=[_calculation(evidence)])
+
+
+def _ranking_answer(kind: str, question: str, year_from: int | None,
+                    year_to: int | None) -> AssistantQueryResponse:
+    # Only a count attached to the ranked noun can set the limit, never a year filter.
+    match = re.search(r'\b([1-9]\d{0,2})\s+(?:most\s+prolific\s+)?'
+                      r'(?:venues?|journals?|authors?|researchers?)\b', question, re.I)
+    requested = int(match.group(1)) if match else 10
+    limit = min(requested, 10)
+    interval = _year_phrase(year_from, year_to)
+    if kind == 'author':
+        evidence = tools.author_ranking(limit, year_from, year_to)
+        label = f'Authors ranked by verified DBLP publication count{interval} (name identity may be ambiguous)'
+        unit = 'distinct publication'
+    else:
+        evidence = tools.venue_ranking(limit, year_from, year_to)
+        label = f'Top venues by verified DBLP publication count{interval}'
+        unit = 'publication'
+    rows = evidence.row[kind + 's']
+    if not rows:
+        return _answer('insufficient_evidence', f'No {kind} ranking is available for those filters.', code='empty_result')
+    if requested > limit:
+        label += f' (showing at most {limit})'
+    lines = [label + ':']
+    for i, row in enumerate(rows, 1):
+        count = int(row['publication_count'])
+        lines.append(f"{i}. {row['name']} — {count:,} {unit}{'' if count == 1 else 's'}")
+    return _answer('answered', '\n'.join(lines),
+                   sources=[_source(tools.Evidence(kind, row)) for row in rows],
+                   calculations=[_calculation(evidence)])
+
+
+def _collaborator_answer(name: str, *, count_only: bool = False) -> AssistantQueryResponse:
+    found, error = _resolve('author', name)
+    if error:
+        return error
+    author = found[0]
+    if count_only:
+        evidence = tools.coauthor_count(int(author.row['author_id']))
+        count = _counted(int(evidence.row['coauthor_count']), 'distinct coauthor')
+        return _answer('answered', f"{author.row['name']} has {count} in DBLP. Author names may group homonyms.",
+                       sources=[_source(author)], calculations=[_calculation(evidence)])
+    evidence = tools.author_collaborators(int(author.row['author_id']))
+    rows = evidence.row['collaborators']
+    if not rows:
+        return _answer('answered',
+                       f"No shared DBLP publication records were found for {author.row['name']} and other resolved author records.",
+                       sources=[_source(author)], calculations=[_calculation(evidence)])
+    lines = [f"Authors with the most shared DBLP publication records with {author.row['name']}:"]
+    for i, row in enumerate(rows, 1):
+        count = int(row['shared_publications'])
+        lines.append(f"{i}. {row['name']} — {count:,} shared publication{'' if count == 1 else 's'}")
+    lines.append('Author names may group homonyms.')
+    sources = [_source(author), *(_source(tools.Evidence('author', row)) for row in rows)]
+    return _answer('answered', '\n'.join(lines), sources=sources, calculations=[_calculation(evidence)])
+
+
+def _execute_interpreted_plan(plan: dict, question: str = '') -> AssistantQueryResponse | None:
     """Run only a validated local intent through existing bounded DBLP tools."""
     intent, slots = plan['intent'], plan['slots']
     year_from, year_to = slots.get('year_from'), slots.get('year_to')
@@ -248,24 +367,10 @@ def _execute_interpreted_plan(plan: dict) -> AssistantQueryResponse | None:
             return error
         return _paper_count_answer(kind, entity[0], year_from, year_to)
     if intent == 'corpus_publication_count':
-        evidence = tools.corpus_count()
-        return _answer('answered',
-                       f"The active DBLP dataset contains {int(evidence.row['publication_count']):,} publication records across stored publication types.",
-                       calculations=[_calculation(evidence)])
+        return _corpus_count_answer(year_from, year_to)
     if intent in {'author_ranking', 'venue_ranking'}:
-        if intent == 'author_ranking':
-            evidence = tools.author_ranking(10, year_from, year_to)
-            rows, label, kind = evidence.row['authors'], 'Authors ranked by verified DBLP publication count (name identity may be ambiguous):', 'author'
-            lines = [f"{i}. {row['name']} — {int(row['publication_count']):,} distinct publications" for i, row in enumerate(rows, 1)]
-        else:
-            evidence = tools.venue_ranking(10, year_from, year_to)
-            rows, label, kind = evidence.row['venues'], 'Top venues by verified DBLP publication count:', 'venue'
-            lines = [f"{i}. {row['name']} — {int(row['publication_count']):,} publications" for i, row in enumerate(rows, 1)]
-        if not rows:
-            return _answer('insufficient_evidence', 'No ranking is available for those filters.', code='empty_result')
-        return _answer('answered', label + '\n' + '\n'.join(lines),
-                       sources=[_source(tools.Evidence(kind, row)) for row in rows],
-                       calculations=[_calculation(evidence)])
+        kind = 'author' if intent == 'author_ranking' else 'venue'
+        return _ranking_answer(kind, question, year_from, year_to)
     if intent == 'publication_trend':
         evidence = tools.publication_trend(year_from, year_to)
         rows = evidence.row['years']
@@ -310,22 +415,10 @@ def _execute_interpreted_plan(plan: dict) -> AssistantQueryResponse | None:
         evidence = tools.shared_publications(left_id, right_id)
         source_rows = [_source(item) for item in resolved]
         source_rows.extend(_source(tools.Evidence('paper', row)) for row in evidence.row['publications'])
-        text = f"The matched author records share {int(evidence.row['shared_count']):,} distinct DBLP publication records. Author names may group homonyms."
+        text = f"The matched author records share {_counted(int(evidence.row['shared_count']), 'distinct DBLP publication record')}. Author names may group homonyms."
         return _answer('answered', text, sources=source_rows, calculations=[_calculation(evidence)])
     if intent == 'collaborator_ranking':
-        entity, error = _resolve('author', slots['author'])
-        if error:
-            return error
-        evidence = tools.author_collaborators(int(entity[0].row['author_id']))
-        rows = evidence.row['collaborators']
-        if not rows:
-            return _answer('answered',
-                           f"No shared DBLP publication records were found for {entity[0].row['name']} and other resolved author records.",
-                           sources=[_source(entity[0])], calculations=[_calculation(evidence)])
-        lines = [f"{i}. {row['name']} — {int(row['shared_publications']):,} shared publications" for i, row in enumerate(rows, 1)]
-        sources = [_source(entity[0]), *(_source(tools.Evidence('author', row)) for row in rows)]
-        return _answer('answered', f"Authors with the most shared DBLP publication records with {entity[0].row['name']}:\n" + '\n'.join(lines) + '\nAuthor names may group homonyms.',
-                       sources=sources, calculations=[_calculation(evidence)])
+        return _collaborator_answer(slots['author'])
     if intent == 'exact_title_lookup':
         found = tools.exact_title(slots['title'])
         if not found:
@@ -452,33 +545,17 @@ def _execute_query_uncached(req: AssistantQueryRequest):
     try:
         general = not _has_other_condition(q)
         if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most)\b.*\b(?:venues?|journals?)\b|\b(?:venues?|journals?)\b.*\bmost\s+(?:papers|publications)', lower):
-            evidence = tools.venue_ranking(10, year_from, year_to)
-            rows = evidence.row['venues']
-            if not rows:
-                return _answer('insufficient_evidence', 'No venue ranking is available for those filters.', code='empty_result')
-            lines = [f"{i}. {row['name']} — {int(row['publication_count']):,} publications"
-                     for i, row in enumerate(rows, 1)]
-            return _answer('answered', 'Top venues by verified DBLP publication count:\n' + '\n'.join(lines),
-                           sources=[_source(tools.Evidence('venue', row)) for row in rows],
-                           calculations=[_calculation(evidence)])
+            return _ranking_answer('venue', q, year_from, year_to)
 
         if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most prolific)\b.*\b(?:authors?|researchers?)\b|\b(?:(?:authors?|researchers?)\b.*|who\s+(?:has|have)\s+(?:the\s+)?)\bmost\s+(?:papers|publications)', lower):
-            evidence = tools.author_ranking(10, year_from, year_to)
-            rows = evidence.row['authors']
-            if not rows:
-                return _answer('insufficient_evidence', 'No author ranking is available for those filters.', code='empty_result')
-            lines = [f"{i}. {row['name']} — {int(row['publication_count']):,} distinct publications"
-                     for i, row in enumerate(rows, 1)]
-            return _answer('answered', 'Authors ranked by verified DBLP publication count (name identity may be ambiguous):\n' + '\n'.join(lines),
-                           sources=[_source(tools.Evidence('author', row)) for row in rows],
-                           calculations=[_calculation(evidence)])
+            return _ranking_answer('author', q, year_from, year_to)
 
         if re.search(r'\b(?:publication|publishing|paper)\s+trend|\bpublications?\s+per\s+year|\bpapers?\s+per\s+year', lower):
             subject = None
             subject_match = re.search(r'\b(?:trend|per\s+year)s?\s+(?:for|of|in|at|by)\s+(?!(?:19|20)\d{2}\b)(.+?)' + _YEAR_PHRASE + r'[?!.]*\s*$', q, re.I)
             if subject_match and _has_other_condition(subject_match.group(1)):
                 name = subject_match.group(1).strip().strip('“”"\'')
-                kind = 'venue' if tools.resolve_entity('venue', name) else 'author'
+                kind = 'venue' if _resolve_entity('venue', name) else 'author'
                 found, error = _resolve(kind, name)
                 if error:
                     return error
@@ -598,7 +675,16 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                            sources=[_source(tools.Evidence('paper', row)) for row in rows],
                            calculations=[_calculation(evidence)])
 
-        pair_match = re.search(r'^\s*(?:did\s+)?(.+?)\s+(?:and|&)\s+(.+?)\s+(?:coauthor|co-authored|publish together|write papers together)(?:\s+(?:any|a)\s+)?(?:papers|publications)?[?!.]*\s*$', q, re.I)
+        # Require a shared action: a single venue name can also contain "and".
+        pair_match = re.search(
+            r'^\s*(?:(?:how\s+many\s+(?:papers|publications)\s+)?(?:did|have)\s+)?'
+            r'(.+?)\s+(?:and|&)\s+(.+?)\s+'
+            r'(?:co-?author(?:ed)?|(?:publish(?:ed)?|write|written)(?:\s+papers)?\s+together)'
+            r'(?:\s+(?:(?:any|a)\s+)?(?:papers?|publications?))?[?!.]*\s*$', q, re.I)
+        if not pair_match:
+            pair_match = re.fullmatch(
+                r'\s*(?:(?:papers|publications)\s+shared\s+by|shared\s+(?:papers|publications)\s+of)\s+'
+                r'(.+?)\s+(?:and|&)\s+(.+?)[?!.]*\s*', q, re.I)
         if pair_match:
             names = [part.strip().strip('“”\"\'') for part in pair_match.groups()]
             resolved = []
@@ -618,41 +704,38 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             count = evidence.row['shared_count']
             source_rows = [_source(item) for item in resolved]
             source_rows.extend(_source(tools.Evidence('paper', row)) for row in rows)
-            text = (f"The matched author records share {int(count):,} distinct DBLP publication records. "
+            text = (f"The matched author records share {_counted(int(count), 'distinct DBLP publication record')}. "
                     "Author names may group homonyms.")
             return _answer('answered', text, sources=source_rows,
                            calculations=[_calculation(evidence)])
 
+        count_match = re.fullmatch(
+            r'\s*how\s+many\s+(?:co-?authors|collaborators)\s+does\s+(.+?)\s+have[?!.]*\s*', q, re.I)
+        if count_match:
+            name = count_match.group(1).strip().strip('“”"\'')
+            return _collaborator_answer(name, count_only=True)
+
         collaborator_match = re.search(
-            r'^\s*(?:who\s+(?:has\s+)?(?:coauthored|collaborated)\s+with\s+|'
-            r'who\s+are\s+(?:the\s+)?(?:coauthors|collaborators)\s+of\s+|'
+            r'^\s*(?:who\s+(?:has\s+)?(?:coauthored|collaborated|worked)\s+with\s+|'
+            r'(?:(?:who\s+are|show(?:\s+me)?|list)\s+(?:the\s+)?)?'
             r'(?:coauthors|collaborators)\s+of\s+)(.+?)[?!.]*\s*$', q, re.I)
+        if not collaborator_match:
+            collaborator_match = re.search(r'^\s*who\s+did\s+(.+?)\s+write\s+with[?!.]*\s*$', q, re.I)
         if collaborator_match:
             name = collaborator_match.group(1).strip().strip('“”"\'')
-            found, error = _resolve('author', name)
-            if error:
-                return error
-            author_id = int(found[0].row['author_id'])
-            evidence = tools.author_collaborators(author_id)
-            collaborators = evidence.row['collaborators']
-            if not collaborators:
-                return _answer('answered',
-                               f"No shared DBLP publication records were found for {found[0].row['name']} and other resolved author records.",
-                               sources=[_source(found[0])], calculations=[_calculation(evidence)])
-            lines = [f"{i}. {row['name']} — {int(row['shared_publications']):,} shared publications"
-                     for i, row in enumerate(collaborators, 1)]
-            collaborator_sources = [
-                _source(tools.Evidence('author', row)) for row in collaborators]
-            return _answer('answered',
-                           f"Authors with the most shared DBLP publication records with {found[0].row['name']}:\n" +
-                           '\n'.join(lines) + f"\nAuthor names may group homonyms.",
-                           sources=[_source(found[0]), *collaborator_sources],
-                           calculations=[_calculation(evidence)])
+            return _collaborator_answer(name)
 
-        compare_match = re.search(r'^\s*compare\s+(authors?|venues?)\s+(.+?)\s+(?:vs\.?|and)\s+(.+?)(?:\s+from\s+(19\d{2}|20\d{2})\s+(?:to|through)\s+(19\d{2}|20\d{2}))?[?!.]*\s*$', q, re.I)
+        compare_match = re.search(r'^\s*compare\s+(?:(authors?|researchers?|venues?)\s+)?(.+?)\s+(?:vs\.?|and)\s+(.+?)(?:\s+from\s+(19\d{2}|20\d{2})\s+(?:to|through)\s+(19\d{2}|20\d{2}))?[?!.]*\s*$', q, re.I)
+        kind = None
         if compare_match:
-            kind = 'author' if compare_match.group(1).lower().startswith('author') else 'venue'
             names = [part.strip().strip('“”\"\'') for part in (compare_match.group(2), compare_match.group(3))]
+            if compare_match.group(1):
+                kind = 'venue' if compare_match.group(1).lower().startswith('venue') else 'author'
+            else:
+                kind, error = _comparison_kind(names)
+                if error:
+                    return error
+        if kind:
             if compare_match.group(4):
                 year_from, year_to = int(compare_match.group(4)), int(compare_match.group(5))
             entities = []
@@ -674,14 +757,24 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                     'filters': filters, 'database_version': tools.database_version(),
                     'result': {'counts': [int(count.row['publication_count']) for count in counts]}}
             return _answer('answered',
-                           f"{labels[0]}: {int(counts[0].row['publication_count']):,} distinct publications; "
-                           f"{labels[1]}: {int(counts[1].row['publication_count']):,} distinct publications.",
+                           f"{labels[0]}: {_counted(int(counts[0].row['publication_count']), 'distinct publication')}; "
+                           f"{labels[1]}: {_counted(int(counts[1].row['publication_count']), 'distinct publication')}.",
                            sources=[_source(item) for item in entities], calculations=[calc])
 
         author_question = re.sub(
             r'^\s*(?:(?:please\s+)?(?:can|could|would)\s+you\s+)?'
             r'(?:(?:please\s+)?(?:tell|show)\s+me\s+|'
             r'(?:i\s+(?:would\s+like|want)\s+to\s+know\s+))', '', q, flags=re.I)
+        dataset = r'(?:(?:the|this)\s+)?(?:(?:dblp\s+)?(?:database|dataset|corpus)|dblp)'
+        corpus_match = re.fullmatch(
+            r'how\s+many\s+(?:dblp\s+)?(?:(conference|journal)\s+)?(?:papers|publications)'
+            r'(?:\s+does\s+' + dataset + r'\s+(?:have|contain)|'
+            r'(?:\s+(?:are|were)(?:\s+(?:there|published|stored))?)?(?:\s+in\s+' + dataset + r')?)'
+            + _YEAR_PHRASE + r'[?!.]*', author_question, re.I)
+        if corpus_match:
+            paper_type = corpus_match.group(1)
+            return _corpus_count_answer(year_from, year_to, paper_type.lower() if paper_type else None)
+
         author_match = re.search(
             r'^\s*(?:how\s+(?:many|much)\s+(?:papers|publications)\s+'
             r'(?:(?:does|do|did)\s+|(?:has|have)\s+)?|'
@@ -704,6 +797,17 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             author_match = None
         if author_match:
             name = author_match.group(1).strip().strip('“”\"\'')
+            # The outer match has already removed any trailing year or decade.
+            author_venue = re.fullmatch(r'(.+?)\s+publish\s+in\s+(.+)', name, re.I)
+            if author_venue:
+                authors, error = _resolve('author', author_venue.group(1))
+                if error:
+                    return error
+                venues, error = _resolve('venue', author_venue.group(2))
+                if error:
+                    return error
+                return _paper_count_answer('author', authors[0], year_from, year_to, venues[0])
+
             # "How many papers in VLDB" names a place, and "did VLDB publish" can mean a venue too.
             place = re.sub(r'^(?:(?:are|were)\s+(?:there\s+|published\s+)?)?(?:in|at)\s+', '', name, flags=re.I)
             kind = 'author' if place == name else 'venue'
@@ -722,11 +826,8 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 return error
             return _paper_count_answer('venue', found[0], year_from, year_to)
 
-        if re.search(r'\bhow many\b.*\b(?:publications|papers)\b.*\b(?:dataset|dblp|database|corpus|stored)\b|\b(?:total|count)\s+(?:of\s+)?(?:all\s+)?(?:dblp\s+)?(?:publications|papers)\b', lower):
-            evidence = tools.corpus_count()
-            return _answer('answered',
-                           f"The active DBLP dataset contains {int(evidence.row['publication_count']):,} publication records across stored publication types.",
-                           calculations=[_calculation(evidence)])
+        if re.search(r'\b(?:total|count)\s+(?:of\s+)?(?:all\s+)?(?:dblp\s+)?(?:publications|papers)\b', lower):
+            return _corpus_count_answer(year_from, year_to)
 
         try:
             database_plan = interpret_database_question(q)
@@ -744,7 +845,7 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 if year_filter:
                     plan['slots']['year_from'] = year_filter.get('year_from')
                     plan['slots']['year_to'] = year_filter.get('year_to')
-                interpreted = _execute_interpreted_plan(plan)
+                interpreted = _execute_interpreted_plan(plan, q)
                 if interpreted is not None:
                     return interpreted
         except Exception as exc:

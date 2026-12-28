@@ -28,7 +28,7 @@ load_dotenv(ROOT / ".env")
 
 import duckdb
 import httpx2
-from openai import OpenAI, RateLimitError
+from openai import APIConnectionError, OpenAI, RateLimitError
 
 from ..database import get_connection
 from ..schemas.models import (
@@ -624,14 +624,17 @@ def call_rag_llm(
     if not is_local_ollama_ready():
         raise ModelUnavailable('Neither Groq nor a local Ollama model can answer now.')
     ollama_client = _get_ollama_client()
-    return ollama_client.chat.completions.create(
-        model=OLLAMA_MODEL,
-        messages=messages,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        stream=stream,
-        extra_body={"options": OLLAMA_OPTIONS},
-    )
+    try:
+        return ollama_client.chat.completions.create(
+            model=OLLAMA_MODEL,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            stream=stream,
+            extra_body={"options": OLLAMA_OPTIONS},
+        )
+    except APIConnectionError as exc:
+        raise ModelUnavailable('Neither Groq nor a local Ollama model can answer now.') from exc
 
 
 ASSISTANT_TABLES = frozenset({
@@ -1103,9 +1106,15 @@ def ask_agentic_rag(query: str, request_id: str | None = None) -> AssistantQuery
         payload = _synthesis_payload(evidence)
         try:
             reply = _write_answer(evidence, payload, online_tokens=250)
-            answer = _answer_intro(evidence) + (reply.choices[0].message.content or "No response could be generated.")
+            content = reply.choices[0].message.content or ""
+            if not content.strip():
+                raise ValueError("The model returned no answer")
+            answer = _answer_intro(evidence) + content
+        except ModelUnavailable:
+            raise
         except Exception as exc:
             logger.error("Synthesis failed: %s", exc)
+            status = "unavailable"
             answer = f"Retrieved {len(evidence.rows)} records from DBLP database, but the answer could not be written. Please try again."
 
     return AssistantQueryResponse(
@@ -1161,11 +1170,14 @@ def stream_agentic_rag(query: str, request_id: str | None = None) -> Iterator[st
             for chunk in _write_answer(evidence, payload, online_tokens=300, stream=True):
                 content = chunk.choices[0].delta.content or ""
                 if content:
-                    written = True
+                    written = written or bool(content.strip())
                     yield _sse("token", token=content)
+            if not written:
+                raise ValueError("The model returned no answer")
         except Exception as exc:
             logger.error("Streaming synthesis error: %s", exc)
-            yield _sse("token", token=" The answer stopped early. Please try again." if written else
+            yield _sse("error", message="The answer stopped early. Please try again." if written else
                        "The records below were found, but no answer could be written. Please try again later.")
+            return
 
     yield _sse("done")

@@ -1,15 +1,15 @@
 import { api, type TopicProfile as Profile } from '../api'
 import { BoardButton, CsvButton, PrintButton } from '../components/Actions'
 import { RankList } from '../components/Lists'
-import { Columns, Loading, PageHeader, Section, usePageTitle } from '../components/Page'
+import { Columns, Loading, MissingRecord, PageHeader, Section, usePageTitle } from '../components/Page'
 import { usePartialNote, YearChart } from '../components/YearChart'
 import { useResource } from '../hooks/useResource'
 import { count, full, percent } from '../lib/format'
-import { navigate } from '../lib/navigate'
 
 export default function TopicProfile({ id }: { id: string }) {
   const state = useResource(`topic:${id}`, s => api.topic(id, s))
-  usePageTitle(state.data ? undefined : state.error ? 'Could not load topic' : 'Loading topic')
+  usePageTitle(state.status === 404 ? undefined : state.data ? undefined : state.error ? 'Could not load topic' : 'Loading topic')
+  if (state.status === 404) return <MissingRecord kind="Topic" />
   if (!state.data) return <Loading {...state} lines={10} />
   return <TopicPage t={state.data} />
 }
@@ -29,21 +29,21 @@ function TopicPage({ t }: { t: Profile }) {
       <Columns>
         <div>
           <Section title="Papers each year" note={[t.growth_rate != null && `${percent(t.growth_rate)} from 2016 to 2025, against all years before`, partial].filter(Boolean).join('. ')}>
-            <YearChart caption={`Papers about ${t.topic_name} per year`} data={t.yearly_growth.map(y => ({ year: y.year, papers: y.count, change: y.growth_rate }))} onYear={y => navigate(`${papers}&start_year=${y}&end_year=${y}`)} modes={[
+            <YearChart caption={`Papers about ${t.topic_name} per year`} data={t.yearly_growth.map(y => ({ year: y.year, papers: y.count, change: y.growth_rate }))} yearHref={y => `${papers}&start_year=${y}&end_year=${y}`} modes={[
               { id: 'papers', label: 'Papers', series: [{ key: 'papers', label: 'Papers' }] },
               { id: 'change', label: 'Change', series: [{ key: 'change', label: 'Change from the year before' }], format: percent, axis: n => `${n}%` },
             ]} />
           </Section>
           <Section title="Most papers on this topic" note="Researchers, all years">
-            <RankList items={t.top_researchers.map(a => ({ key: a.author_id, href: `/authors/${a.author_id}`, label: a.name, value: full(a.papers) }))} />
+            <RankList listName="researchers" items={t.top_researchers.map(a => ({ key: a.author_id, href: `/authors/${a.author_id}`, label: a.name, value: full(a.papers) }))} />
           </Section>
         </div>
         <div>
           <Section title="Main venues">
-            <RankList items={t.top_venues.map(v => ({ key: v.venue_id, href: `/venues/${v.venue_id}`, label: v.name, value: full(v.papers) }))} />
+            <RankList listName="main venues" items={t.top_venues.map(v => ({ key: v.venue_id, href: `/venues/${v.venue_id}`, label: v.name, value: full(v.papers) }))} />
           </Section>
           <Section title="Related topics" note="Papers that match both">
-            <RankList empty="No papers match another topic." items={t.related_topics.map(r => ({ key: r.topic_id, href: `/topics/${r.topic_id}`, label: r.topic_name, value: full(r.shared_papers) }))} />
+            <RankList listName="related topics" empty="No papers match another topic." items={t.related_topics.map(r => ({ key: r.topic_id, href: `/topics/${r.topic_id}`, label: r.topic_name, value: full(r.shared_papers) }))} />
           </Section>
         </div>
       </Columns>

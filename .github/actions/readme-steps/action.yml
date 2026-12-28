@@ -1,0 +1,30 @@
+name: README steps
+description: The commands from the README on a clean machine, up to a page that shows data.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: '3.12'
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+    - run: pip install -r requirements.txt
+      shell: bash
+    - run: python scripts/build_sample.py
+      shell: bash
+    - name: The API answers from the sample
+      shell: bash
+      run: |
+        uvicorn backend.app.main:app --port 8000 &
+        curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/api/overview | tee overview.json
+        grep -q '"total_publications":9474' overview.json
+        curl --silent --show-error --fail -H 'content-type: application/json' -d '{"query":"How many papers did Michael Stonebraker publish?"}' http://127.0.0.1:8000/api/assistant/query | grep 'has 67 distinct'
+    - name: The dashboard starts
+      shell: bash
+      working-directory: dashboard
+      run: |
+        npm install
+        npm run dev &
+        curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-all-errors http://localhost:5173 | grep 'DBLP Explorer'

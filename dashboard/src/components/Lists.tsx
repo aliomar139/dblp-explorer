@@ -56,7 +56,11 @@ export function RecordList({ papers, highlight }: { papers: PublicationItem[]; h
 
 export type RankItem = { key: string | number; href?: string; label: string; value: ReactNode; detail?: string }
 
-export function RankList({ items, empty = 'Nothing recorded.' }: { items: RankItem[]; empty?: string }) {
+export function MoreItemsButton({ expanded, label, listName, onClick }: { expanded: boolean; label: string; listName: string; onClick: () => void }) {
+  return <button type="button" className="plain more" aria-expanded={expanded} aria-label={`${label} ${listName}`} onClick={onClick}>{label}</button>
+}
+
+export function RankList({ items, listName, empty = 'Nothing recorded.' }: { items: RankItem[]; listName: string; empty?: string }) {
   const [all, setAll] = useState(false)
   if (!items.length) return <p className="note">{empty}</p>
   return <>
@@ -66,6 +70,6 @@ export function RankList({ items, empty = 'Nothing recorded.' }: { items: RankIt
         return <li key={item.key}>{item.href ? <a href={item.href}>{body}</a> : <div>{body}</div>}</li>
       })}
     </ol>
-    {items.length > SHOWN_RANKS && <button type="button" className="plain more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length}`}</button>}
+    {items.length > SHOWN_RANKS && <MoreItemsButton expanded={all} label={all ? 'Show fewer' : `Show all ${items.length}`} listName={listName} onClick={() => setAll(!all)} />}
   </>
 }
