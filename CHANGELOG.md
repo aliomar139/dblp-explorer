@@ -82,6 +82,7 @@ Thank you to everyone who contributed to this version.
 - The assistant finds names typed without their accents. When several names match, it lists them (#151).
 - The assistant understands more questions about how many papers two people wrote together (#152).
 - "Top 5 venues" lists five venues. The assistant's rankings always listed ten (#153).
+- The Network page says when a researcher in the link does not exist, without a "Try again" button (#155).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
