@@ -29,6 +29,7 @@ Thank you to everyone who contributed to this version.
 - Researchers and venues are found without typing the accents of their names, so "Ugur Cetintemel" finds "Ugur Çetintemel" (#140).
 - A "Copy link" button on the Venues, Topics and Network pages (#141).
 - A title search finds papers that contain all the words in any order. Words in double quotes keep their order (#144).
+- The assistant keeps the last question and answer when you open a record and go back, with a "Start again" button (#158).
 - The README steps are also tested on macOS (#63).
 - Tests for the researcher suggestions, the researcher and venue searches and the longest careers (#75).
 - Tests for the chart axis ranges and year labels (#15).
