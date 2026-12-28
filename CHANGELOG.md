@@ -23,6 +23,9 @@ Thank you to everyone who contributed to this version.
 - The main topics of a venue on its page (#117).
 - A click on a year in the chart of a venue opens its papers from that year (#120).
 - The years and decades in the tables of the charts are links, so their papers can be opened with the keyboard (#115).
+- A filter for the most frequent topic on the Researchers page (#135).
+- The venue chosen for a comparison is kept in the address, so it stays when you reload, go back or share the link (#132).
+- The page of a paper shows the first 20 authors, with a button for all of them (#133).
 - The README steps are also tested on macOS (#63).
 - Tests for the researcher suggestions, the researcher and venue searches and the longest careers (#75).
 - Tests for the chart axis ranges and year labels (#15).
@@ -68,6 +71,8 @@ Thank you to everyone who contributed to this version.
 - The researcher and venue filters on the Papers page show the name from DBLP, not the one in the address (#119).
 - The API answers with a clear error when an offset is too large, and ignores topic ids it cannot read (#113).
 - The API no longer warns about a deprecated shutdown function when it starts (#112).
+- The venue growth table says when a link points past its last page, with a button to the first page (#134).
+- The question field of the assistant keeps the keyboard focus, and a double-click on "Ask" no longer stops the question (#136).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
