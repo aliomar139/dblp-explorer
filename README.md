@@ -30,8 +30,6 @@ npm run dev
 
 Open http://localhost:5173.
 
-The built-in assistant understands decades. For example, “Top venues in the 1990s” covers 1990 through 1999, inclusive.
-
 The sample has 9,474 real DBLP records: every paper from VLDB, PVLDB, CIDR and SOSP, plus some theses and books. Every page works with it, but its counts are much lower than the real ones. The demo above uses the full database.
 
 ## What you can do
@@ -66,7 +64,7 @@ python scripts/build_intelligence_tables.py
 
 ## The assistant
 
-Without any setup the assistant answers a fixed set of questions: counts, rankings, trends and coauthors.
+Without any setup the assistant answers a fixed set of questions: counts, rankings, trends and coauthors. Years can be given as a year, a range or a decade, as in "Top venues in the 1990s".
 
 For questions in your own words, copy `.env.example` to `.env` and add a [Groq](https://console.groq.com) API key. The model writes a SQL query, the backend checks that it only reads six DBLP tables, and the answer is written from the result. Your question and the matching records are sent to Groq. Its free plan allowed 100 requests a day when this was written, which is about 50 questions. After that the assistant goes back to the fixed set.
 
