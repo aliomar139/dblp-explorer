@@ -94,7 +94,7 @@ def rising(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0, le
 @router.get('/momentum', response_model=AuthorMomentumPage)
 def momentum(
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=10000000),
     sort_by: Literal['momentum_score', 'recent_publications', 'damped_growth_rate'] = 'momentum_score',
     order: Literal['asc', 'desc'] = 'desc',
     career_stage: Literal['All', 'Early-Career', 'Mid-Career', 'Senior'] = 'All'

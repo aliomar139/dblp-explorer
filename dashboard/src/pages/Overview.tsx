@@ -12,7 +12,8 @@ import { navigate } from '../lib/navigate'
 import { RECORD_GROUPS, recordGroup, recordLabel } from '../lib/recordTypes'
 
 const DECADE_KEY = 'view_overview-decade-metric'
-const openYears = (from: number, to: number) => navigate(`/papers?start_year=${from}&end_year=${to}`)
+const papersForYears = (from: number, to = from) => `/papers?start_year=${from}&end_year=${to}`
+const papersForDecade = (decade: number) => papersForYears(decade, decade + 9)
 
 export default function Overview() {
   const overview = useResource('overview:totals', api.overview)
@@ -72,7 +73,7 @@ function PapersPerYear() {
 
   return (
     <Section title="Papers published each year" note={`${rows[0]?.year} to ${last}, the last complete year.${now ? ` ${now.year} has ${full(now.publication_count)} so far.` : ''}`}>
-      <YearChart caption="Papers per year by type" height={320} data={rows} onYear={y => openYears(y, y)} modes={[
+      <YearChart caption="Papers per year by type" height={320} data={rows} yearHref={papersForYears} modes={[
         { id: 'papers', label: 'Papers', series: RECORD_GROUPS.map(g => ({ key: g.key, label: g.label, color: g.color, total: total(g.key) })) },
         { id: 'change', label: 'Change from the year before', series: [{ key: 'change', label: 'Change' }], format: percent, axis: n => `${n}%` },
       ]} />
@@ -93,7 +94,7 @@ function Teams() {
   return (
     <Section title="Authors per paper" note="The average for papers of each year" action={<a href="/network">Open the network</a>}>
       {state.data ? (
-        <YearChart caption="Authors per paper by year" height={260} onYear={y => openYears(y, y)} data={state.data.map(d => ({ ...d }))} modes={[
+        <YearChart caption="Authors per paper by year" height={260} yearHref={papersForYears} data={state.data.map(d => ({ ...d }))} modes={[
           { id: 'team', label: 'Authors per paper', kind: 'lines', series: [{ key: 'average_authors_per_paper', label: 'Authors per paper' }], format: n => n.toFixed(2), axis: n => n.toFixed(1) },
           { id: 'people', label: 'Papers and researchers', kind: 'lines', series: [{ key: 'publications', label: 'Papers', color: 'var(--bar)' }, { key: 'unique_authors', label: 'Researchers with a paper that year', color: 'var(--bar-2)' }] },
         ]} />
@@ -134,11 +135,11 @@ function Decades() {
     <Section title="Decades compared" note={`The ${Math.floor((last + 1) / 10) * 10}s are not complete`}>
       <div className="chart-tools"><Choice label="Measure" value={metric} onChange={choose} options={DECADE_METRICS} /></div>
       {state.data ? <>
-        <DecadeChart data={state.data} metric={metric} onDecade={d => openYears(d, d + 9)} />
+        <DecadeChart data={state.data} metric={metric} onDecade={d => navigate(papersForDecade(d))} />
         <details>
           <summary>Decades as a table</summary>
           <DataTable rows={state.data} rowKey={r => r.decade} caption="Papers, researchers and venues per decade" columns={[
-            { key: 'decade', label: 'Decade', render: r => `${r.decade}s` },
+            { key: 'decade', label: 'Decade', render: r => <a className="chart-year-link" href={papersForDecade(r.decade)}>{r.decade}s</a> },
             { key: 'papers', label: 'Papers', render: r => full(r.publications), numeric: true },
             { key: 'authors', label: 'Researchers', render: r => full(r.authors), numeric: true },
             { key: 'venues', label: 'Venues', render: r => full(r.venues), numeric: true },

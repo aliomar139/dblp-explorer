@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, Responsiv
 import { axisFor, yearTicks } from '../lib/axis'
 import { compact, full } from '../lib/format'
 import { useLastCompleteYear } from '../lib/corpus'
+import { navigate } from '../lib/navigate'
 import { Choice, Empty } from './Page'
 import { DataTable } from './DataTable'
 
@@ -47,7 +48,7 @@ export function Legend({ series }: { series: Series[] }) {
 }
 
 /** Values per year. Years that DBLP has only partly recorded get a dashed outline in bars and are left out of lines. */
-export function YearChart({ data, modes, caption, height = 300, onYear }: { data: Row[]; modes: Mode[]; caption: string; height?: number; onYear?: (year: number) => void }) {
+export function YearChart({ data, modes, caption, height = 300, yearHref }: { data: Row[]; modes: Mode[]; caption: string; height?: number; yearHref?: (year: number) => string }) {
   const lastComplete = useLastCompleteYear()
   const [modeId, setModeId] = useState(modes[0].id)
   const [range, setRange] = useState<'all' | 'recent'>('all')
@@ -80,8 +81,8 @@ export function YearChart({ data, modes, caption, height = 300, onYear }: { data
   const common = {
     data: rows,
     margin: { left: 0, right: 8, top: 8, bottom: 0 },
-    onClick: onYear && ((state: any) => { if (state?.activeLabel) onYear(Number(state.activeLabel)) }),
-    style: onYear ? { cursor: 'pointer' } : undefined,
+    onClick: yearHref && ((state: any) => { if (state?.activeLabel) navigate(yearHref(Number(state.activeLabel))) }),
+    style: yearHref ? { cursor: 'pointer' } : undefined,
   }
   const axes = [
     <CartesianGrid key="grid" vertical={false} stroke="var(--line)" />,
@@ -100,7 +101,13 @@ export function YearChart({ data, modes, caption, height = 300, onYear }: { data
       {series.length > 1 && <Legend series={series} />}
       {table ? (
         <DataTable rows={[...inRange].reverse()} rowKey={r => r.year} caption={caption} columns={[
-          { key: 'year', label: 'Year', render: r => <>{r.year}{r.year > lastComplete && <span className="note"> not complete</span>}</>, value: r => r.year },
+          {
+            key: 'year', label: 'Year', value: r => r.year,
+            render: r => <>
+              {yearHref ? <a className="chart-year-link" href={yearHref(r.year)}>{r.year}</a> : r.year}
+              {r.year > lastComplete && <span className="note"> not complete</span>}
+            </>,
+          },
           ...series.map(s => ({ key: s.key, label: s.label, render: (r: Row) => r[s.key] == null ? 'None' : format(r[s.key]!), value: (r: Row) => r[s.key], numeric: true })),
         ]} />
       ) : (

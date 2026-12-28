@@ -1,3 +1,5 @@
+import type { RecordGroup } from './lib/recordTypes'
+
 const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 
 export type Overview = {
@@ -599,12 +601,13 @@ export const api = {
   },
 
   // Publications Search & Detail
-  publicationsSearch: (params?: { q?: string; author_id?: number; topic_id?: number; venue_id?: number; start_year?: number; end_year?: number; sort_by?: string; sort_order?: 'asc' | 'desc'; limit?: number; offset?: number }, signal?: AbortSignal) => {
+  publicationsSearch: (params?: { q?: string; author_id?: number; topic_id?: number; venue_id?: number; record_group?: RecordGroup; start_year?: number; end_year?: number; sort_by?: string; sort_order?: 'asc' | 'desc'; limit?: number; offset?: number }, signal?: AbortSignal) => {
     const q = new URLSearchParams()
     if (params?.q) q.set('q', params.q)
     if (params?.author_id) q.set('author_id', String(params.author_id))
     if (params?.topic_id) q.set('topic_id', String(params.topic_id))
     if (params?.venue_id) q.set('venue_id', String(params.venue_id))
+    if (params?.record_group) q.set('record_group', params.record_group)
     if (params?.start_year) q.set('start_year', String(params.start_year))
     if (params?.end_year) q.set('end_year', String(params.end_year))
     if (params?.sort_by) q.set('sort_by', params.sort_by)

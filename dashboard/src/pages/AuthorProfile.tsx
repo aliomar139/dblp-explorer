@@ -46,7 +46,7 @@ function Author({ id, a }: { id: string; a: Profile }) {
       <Columns>
         <div>
           <Section id="publications" title="Papers each year" note={partial}>
-            <YearChart caption={`Papers by ${a.name} per year`} height={240} data={perYear} onYear={y => navigate(`${papersLink}&start_year=${y}&end_year=${y}`)} modes={[
+            <YearChart caption={`Papers by ${a.name} per year`} height={240} data={perYear} yearHref={y => `${papersLink}&start_year=${y}&end_year=${y}`} modes={[
               { id: 'papers', label: 'Papers', series: [{ key: 'papers', label: 'Papers' }] },
               { id: 'alone', label: 'Alone or together', series: [{ key: 'together', label: 'With coauthors' }, { key: 'alone', label: 'Alone' }] },
               { id: 'coauthors', label: 'Coauthors per paper', kind: 'lines', series: [{ key: 'coauthors', label: 'Coauthors per paper' }], format: n => n.toFixed(1) },

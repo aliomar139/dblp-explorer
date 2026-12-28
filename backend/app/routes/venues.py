@@ -78,6 +78,9 @@ def detail(venue_id: int = Path(ge=1)):
         SELECT c.*, a.name, ROUND(c.papers * 100.0 / NULLIF(?, 0), 2) AS venue_share,
         COUNT(*) OVER() AS author_count FROM counts c JOIN authors a USING(author_id)
         ORDER BY papers DESC, author_id LIMIT 20''', (venue_id, total_pubs))
+    topics = query('''SELECT t.topic_id, t.topic_name, vt.publication_count
+        FROM venue_topics vt JOIN topics t USING(topic_id) WHERE vt.venue_id = ?
+        ORDER BY vt.publication_count DESC, t.topic_id LIMIT 10''', (venue_id,))
     return dict(id=venue_id, name=venues[0]['name'], **summary, yearly_growth=years,
                 peak_year=peak['year'] if peak else None, peak_publications=peak['count'] if peak else None,
-                author_count=authors[0]['author_count'] if authors else 0, top_authors=authors)
+                author_count=authors[0]['author_count'] if authors else 0, top_authors=authors, top_topics=topics)

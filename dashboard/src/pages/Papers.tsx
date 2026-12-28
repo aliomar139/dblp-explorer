@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { api, type Author, type Topic } from '../api'
+import { api, type Author, type PublicationItem, type Topic } from '../api'
 import { CopyLinkButton, CsvButton, PrintButton } from '../components/Actions'
 import { Pagination, PastLastPage } from '../components/DataTable'
 import { RecordList } from '../components/Lists'
@@ -11,10 +11,12 @@ import { useResource } from '../hooks/useResource'
 import { useCorpus } from '../lib/corpus'
 import { yearValue } from '../lib/filterValues'
 import { compact, count } from '../lib/format'
+import { paperFilterNames } from '../lib/paperFilterNames'
 import { readPagination } from '../lib/pagination'
+import { RECORD_GROUPS } from '../lib/recordTypes'
 import { useUrlState } from '../lib/urlState'
 
-const DEFAULTS = { q: '', author: '', author_id: '', venue: '', venue_id: '', topic_id: '', start_year: '', end_year: '', sort_by: 'year', sort_order: 'desc', limit: '20', offset: '0', era: 'all' }
+const DEFAULTS = { q: '', author: '', author_id: '', venue: '', venue_id: '', record_group: '', topic_id: '', start_year: '', end_year: '', sort_by: 'year', sort_order: 'desc', limit: '20', offset: '0', era: 'all' }
 const SORTS = { 'year-desc': 'Newest first', 'year-asc': 'Oldest first', 'title-asc': 'Title, A to Z', 'title-desc': 'Title, Z to A' }
 
 // Links saved before the year fields existed name an era instead.
@@ -67,6 +69,7 @@ export default function Papers() {
     q: q.length >= 2 ? q : undefined,
     author_id: Number(filters.author_id) || undefined,
     venue_id: Number(filters.venue_id) || undefined,
+    record_group: RECORD_GROUPS.find(group => group.key === filters.record_group)?.key,
     topic_id: Number(filters.topic_id) || undefined,
     start_year: yearValue(startYear) ? Number(startYear) : undefined,
     end_year: yearValue(endYear) ? Number(endYear) : undefined,
@@ -74,12 +77,16 @@ export default function Papers() {
   }
   const reversed = Boolean(params.start_year && params.end_year && params.start_year > params.end_year)
   const state = useResource(`papers:${JSON.stringify(params)}`, s => api.publicationsSearch(params, s))
+  // Keep the names visible while the next page of papers loads.
+  const [lastPage, setLastPage] = useState<PublicationItem[]>([])
+  useEffect(() => { if (state.data) setLastPage(state.data.items) }, [state.data])
+  const names = paperFilterNames(filters, state.data?.items, state.error ? [] : lastPage)
   const shown = state.data && offset < state.data.total ? state.data.items : []
-  const filtered = filters.q || filters.author_id || filters.venue_id || filters.topic_id || filters.start_year || filters.end_year
+  const filtered = filters.q || filters.author_id || filters.venue_id || params.record_group || filters.topic_id || filters.start_year || filters.end_year
 
   return (
     <>
-      <PageHeader title="Papers" note={`Search ${corpus ? `${compact(corpus.total_publications)} ` : ''}titles, or narrow them by researcher, venue, topic and year`}>
+      <PageHeader title="Papers" note={`Search ${corpus ? `${compact(corpus.total_publications)} ` : ''}titles, or narrow them by researcher, venue, type, topic and year`}>
         <CopyLinkButton />
         <CsvButton name="papers shown" label="Export shown rows as CSV" rows={shown} columns={[
           { label: 'Title', value: p => p.title },
@@ -95,12 +102,18 @@ export default function Papers() {
         <input type="search" spellCheck={false} aria-label="Words from the title" placeholder="Words from the title" value={filters.q} maxLength={120} onChange={e => change({ q: e.target.value })} />
       </div>
       <div className="filters">
-        <PaperFilter label="Researcher" selected={filters.author_id ? filters.author || `Researcher ${filters.author_id}` : ''} onRemove={() => change({ author: '', author_id: '' })}>
+        <PaperFilter label="Researcher" selected={names.author} onRemove={() => change({ author: '', author_id: '' })}>
           {onChoose => <SearchBar label="Any researcher" onAuthor={(a: Author) => { onChoose(); change({ author: a.name, author_id: String(a.author_id) }) }} />}
         </PaperFilter>
-        <PaperFilter label="Venue" selected={filters.venue_id ? filters.venue || `Venue ${filters.venue_id}` : ''} onRemove={() => change({ venue: '', venue_id: '' })}>
+        <PaperFilter label="Venue" selected={names.venue} onRemove={() => change({ venue: '', venue_id: '' })}>
           {onChoose => <SearchBar label="Any venue" onVenue={v => { onChoose(); change({ venue: v.name, venue_id: String(v.venue_id) }) }} />}
         </PaperFilter>
+        <label className="field record-type"><span>Type</span>
+          <select value={params.record_group ?? ''} onChange={e => change({ record_group: e.target.value })}>
+            <option value="">Any type</option>
+            {RECORD_GROUPS.map(group => <option key={group.key} value={group.key}>{group.label}</option>)}
+          </select>
+        </label>
         <label className="field"><span>Topic</span>
           <select value={filters.topic_id} onChange={e => change({ topic_id: e.target.value })}>
             <option value="">Any topic</option>
@@ -118,7 +131,7 @@ export default function Papers() {
 
       <div className="results-line">
         <p aria-live="polite">{state.data ? count(state.data.total, 'paper') : state.error ? '' : 'Searching'}</p>
-        {filtered && <button type="button" className="plain" onClick={() => change({ q: '', author: '', author_id: '', venue: '', venue_id: '', topic_id: '', start_year: '', end_year: '' })}>Clear filters</button>}
+        {filtered && <button type="button" className="plain" onClick={() => change({ q: '', author: '', author_id: '', venue: '', venue_id: '', record_group: '', topic_id: '', start_year: '', end_year: '' })}>Clear filters</button>}
       </div>
       {!state.data ? <Loading {...state} lines={10} />
         : state.data.total > 0 && offset >= state.data.total ? <PastLastPage onFirstPage={() => change({})} />

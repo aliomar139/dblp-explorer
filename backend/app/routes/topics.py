@@ -60,7 +60,7 @@ def topic_timeline(
     if topics:
         for s in topics.split(','):
             s = s.strip()
-            if s.isdigit():
+            if s.isdecimal():
                 topic_ids.append(int(s))
 
     if not topic_ids:

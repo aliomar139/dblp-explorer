@@ -8,6 +8,13 @@ export function positiveId(value: string): string | undefined {
   return Number.isSafeInteger(id) && id > 0 ? String(id) : undefined
 }
 
+export function researcherNameFilter(value: string) {
+  const name = value.trim()
+  // Count Unicode code points, as the API does with Python's len().
+  const length = [...name].length
+  return { query: length >= 2 ? name : undefined, showHint: length === 1 }
+}
+
 export function yearValue(value: string): string | undefined {
   if (!/^\d{4}$/.test(value)) return undefined
   const year = Number(value)

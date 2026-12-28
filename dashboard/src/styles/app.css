@@ -116,6 +116,7 @@ main { display: flex; flex-direction: column; width: 100%; max-width: 1200px; mi
 .field { display: grid; gap: 4px; flex: 1 1 170px; max-width: 280px; align-content: start; }
 .field > span { font-size: 13px; line-height: 18px; color: var(--text-2); }
 .field.year { flex: 0 1 100px; }
+.field.record-type { flex-basis: max-content; }
 .field select, .field input { width: 100%; }
 .chosen { justify-content: space-between; gap: 8px; padding: 0 12px; background: var(--raise); overflow: hidden; }
 .chosen b { font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -126,6 +127,7 @@ main { display: flex; flex-direction: column; width: 100%; max-width: 1200px; mi
 /* ---------- Search ---------- */
 .search { position: relative; }
 .search input { width: 100%; }
+.search > .note:not(:empty) { margin-top: 6px; }
 .search[data-large='true'] input { height: 52px; padding: 0 18px; font-size: 16px; border-color: var(--text); border-radius: 10px; }
 .search kbd { position: absolute; right: 14px; top: 16px; font: 400 12px/18px var(--mono); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text-2); background: var(--card); pointer-events: none; }
 .search:focus-within kbd { display: none; }
@@ -221,6 +223,7 @@ td a { text-decoration-color: transparent; }
 .venue-compare .search { flex: 1 1 320px; margin-left: 10px; }
 .venue-compare .search-results { min-width: 0; overflow-wrap: anywhere; }
 .chart-table-toggle { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--text-2); }
+.chart-year-link { margin-inline: 4px; white-space: nowrap; text-decoration-color: var(--line-strong); }
 .chart-area { width: 100%; font-variant-numeric: tabular-nums; }
 .recharts-surface:focus-visible, .recharts-wrapper:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .recharts-wrapper *:focus:not(:focus-visible) { outline: none; }
@@ -292,6 +295,7 @@ h3 + .bar-list { margin-top: 12px; }
 .ask > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 8px 8px 18px; }
 .examples li { border-top: 1px solid var(--line); }
 .examples button { width: 100%; justify-content: flex-start; padding: 9px 0; font-weight: 400; text-align: left; white-space: normal; text-decoration-color: transparent; }
+.assistant-stopped { margin-top: 12px; }
 .assistant-wait { margin-top: 32px; }
 .assistant-wait p { margin-bottom: 14px; color: var(--text-2); }
 .answer { margin-top: 32px; }

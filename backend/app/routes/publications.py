@@ -15,12 +15,13 @@ def search_publications(
     author_id: int | None = Query(None, ge=1),
     topic_id: int | None = Query(None, ge=1),
     venue_id: int | None = Query(None, ge=1),
+    record_group: Literal['journal', 'conference', 'thesis', 'book'] | None = Query(None),
     start_year: int | None = Query(None, ge=1800, le=2100),
     end_year: int | None = Query(None, ge=1800, le=2100),
     sort_by: Literal['year', 'recent', 'title'] = Query('year'),
     sort_order: Literal['asc', 'desc'] = Query('desc'),
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0)
+    offset: int = Query(0, ge=0, le=10000000)
 ):
     # Sanitize parameter values when invoked directly as Python function
     q = None if not isinstance(q, str) else q
@@ -50,6 +51,17 @@ def search_publications(
     if venue_id is not None:
         clauses.append("p.venue_id = ?")
         params.append(venue_id)
+    if isinstance(record_group, str):
+        # Match dashboard/src/lib/recordTypes.ts, including its fallback for missing types.
+        clauses.append("""
+            CASE
+                WHEN p.type = 'article' THEN 'journal'
+                WHEN p.type = 'inproceedings' THEN 'conference'
+                WHEN p.type IN ('phdthesis', 'mastersthesis') THEN 'thesis'
+                ELSE 'book'
+            END = ?
+        """)
+        params.append(record_group)
     if topic_id is not None:
         clauses.append("p.publication_id IN (SELECT publication_id FROM publication_topics WHERE topic_id = ?)")
         params.append(topic_id)

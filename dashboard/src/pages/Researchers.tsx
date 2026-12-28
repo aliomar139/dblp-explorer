@@ -5,7 +5,7 @@ import { Loading, Name, PageHeader } from '../components/Page'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
 import { count, full } from '../lib/format'
-import { menuValue } from '../lib/filterValues'
+import { menuValue, researcherNameFilter } from '../lib/filterValues'
 import { readPagination } from '../lib/pagination'
 import { useUrlState } from '../lib/urlState'
 
@@ -18,11 +18,12 @@ const MIN_PUBLICATIONS = ['1', '5', '10', '25', '50']
 export default function Researchers() {
   const [filters, setFilters] = useUrlState(DEFAULTS)
   const change = (next: Partial<typeof DEFAULTS>) => setFilters({ offset: '0', ...next })
-  const q = useDebouncedValue(filters.q.trim())
+  const { query, showHint } = researcherNameFilter(filters.q)
+  const q = useDebouncedValue(query)
   const { limit, offset } = readPagination(filters, 10_000_000)
   const minPublications = menuValue(filters.min_publications, MIN_PUBLICATIONS, '1')
   const params = {
-    q: q || undefined,
+    q,
     career_stage: filters.career_stage in SPANS ? filters.career_stage : 'All',
     min_publications: Number(minPublications),
     sort_by: filters.sort_by === 'name' ? 'name' as const : 'papers' as const,
@@ -46,7 +47,9 @@ export default function Researchers() {
         <PrintButton />
       </PageHeader>
       <div className="search" data-large>
-        <input type="search" aria-label="Name" placeholder="Name" value={filters.q} maxLength={120} onChange={e => change({ q: e.target.value })} />
+        <input type="search" aria-label="Name" placeholder="Name" value={filters.q} maxLength={120} onChange={e => change({ q: e.target.value })}
+          aria-describedby={showHint ? 'researcher-name-hint' : undefined} />
+        <p id="researcher-name-hint" className="note" role="status">{showHint && 'Type two or more letters to filter by name.'}</p>
       </div>
       <div className="filters">
         <label className="field"><span>Years between first and last paper</span>

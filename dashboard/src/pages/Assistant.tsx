@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, type AssistantResponse, type AssistantStatus } from '../api'
+import { askAssistant } from '../lib/assistant'
 import { Loading, Name, PageHeader, Section } from '../components/Page'
 
 const STATUS: Record<AssistantStatus, string> = {
@@ -26,7 +27,9 @@ function renderAnswerLine(line: string) {
 export default function Assistant() {
   const [query, setQuery] = useState('')
   const [result, setResult] = useState<AssistantResponse | null>(null)
-  const [loading, setLoading] = useState(false)
+  const active = useRef<AbortController | null>(null)
+  const [phase, setPhase] = useState<'idle' | 'asking' | 'stopped'>('idle')
+  const loading = phase === 'asking'
   const [statusMessage, setStatusMessage] = useState('')
   const [error, setError] = useState('')
   const [exportError, setExportError] = useState('')
@@ -50,50 +53,42 @@ export default function Assistant() {
     }
   }
 
+  function stop() {
+    if (!active.current) return
+    active.current.abort()
+    active.current = null
+    setPhase('stopped')
+  }
+
+  // Also cancel when navigation hides the page while the next one loads.
+  useLayoutEffect(() => stop, [])
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    ask(query.trim())
+    if (active.current) stop()
+    else ask(query.trim())
   }
 
   async function ask(question: string) {
-    if (!question || loading) return
-    setLoading(true)
+    if (!question || active.current) return
+    const controller = new AbortController()
+    active.current = controller
+    setPhase('asking')
     setStatusMessage('Reading your question')
     setExportError('')
     setError('')
     setResult(null)
     try {
-      await api.assistantQueryStream(
-        question,
-        (init) => {
-          setLoading(false)
-          setResult({
-            status: init.status,
-            answer: '',
-            request_id: init.request_id,
-            sources: init.sources,
-            calculations: init.calculations,
-            claims: [],
-            is_all_papers: init.is_all_papers,
-            export_query: init.export_query,
-          })
-        },
-        (token) => {
-          setResult((prev) => (prev ? { ...prev, answer: prev.answer + token } : prev))
-        },
-        (status) => {
-          setStatusMessage(status)
-        }
-      )
+      await askAssistant(question, controller.signal, setResult, setStatusMessage)
     } catch (cause) {
-      try {
-        const response = await api.assistantQuery(question)
-        setResult(response)
-      } catch {
+      if (!controller.signal.aborted) {
         setError(cause instanceof Error ? cause.message : 'The assistant request failed. Please try again.')
       }
     } finally {
-      setLoading(false)
+      if (active.current === controller) {
+        active.current = null
+        setPhase('idle')
+      }
     }
   }
 
@@ -106,16 +101,17 @@ export default function Assistant() {
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
         <div>
           <span className="note">{query.length > 800 ? `${query.length} of 1000 characters` : 'Enter sends, Shift and Enter starts a new line'}</span>
-          <button type="submit" className="primary" disabled={loading || query.trim().length < 3}>{loading ? 'Working' : 'Ask'}</button>
+          <button type="submit" className="primary" disabled={!loading && query.trim().length < 3}>{loading ? 'Stop' : 'Ask'}</button>
         </div>
       </form>
 
+      {phase === 'stopped' && <p className="assistant-stopped" role="status">Question stopped.</p>}
       {!result && !loading && !error && (
         <Section title="Questions to start with">
           <ul className="examples">{EXAMPLES.map(q => <li key={q}><button type="button" className="plain" onClick={() => { setQuery(q); ask(q) }}>{q}</button></li>)}</ul>
         </Section>
       )}
-      {loading && <div className="assistant-wait"><p role="status">{statusMessage || 'Reading the records'}</p><Loading lines={4} /></div>}
+      {loading && !result && <div className="assistant-wait"><p role="status">{statusMessage || 'Reading the records'}</p><Loading lines={4} /></div>}
       {error && <Loading error={error} />}
 
       {result && (

@@ -2,19 +2,21 @@ import { useState } from 'react'
 import { api } from '../api'
 import { BarList } from '../components/Charts'
 import { DataTable } from '../components/DataTable'
+import { RankList } from '../components/Lists'
 import { NetworkGraph } from '../components/NetworkGraph'
 import { Empty, Loading, Name, PageHeader, Section } from '../components/Page'
 import { SearchBar } from '../components/SearchBar'
 import { YearField } from '../components/YearField'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
+import { coauthorSteps } from '../lib/coauthorPath'
 import { useCorpus } from '../lib/corpus'
 import { compact, count, full } from '../lib/format'
 import { menuValue, positiveId, yearValue } from '../lib/filterValues'
 import { navigate } from '../lib/navigate'
 import { useUrlState } from '../lib/urlState'
 
-const DEFAULTS = { author: '', limit: '50', min_weight: '1', start_year: '', end_year: '', highlight: '' }
+const DEFAULTS = { author: '', target: '', target_name: '', limit: '50', min_weight: '1', start_year: '', end_year: '', highlight: '' }
 const LIMITS = ['25', '50', '100', '250', '500']
 const MIN_WEIGHTS = ['1', '2', '5', '10', '25', '50']
 
@@ -42,6 +44,8 @@ function NetworkPage() {
   const state = useResource(`graph:${params}`, s => api.graph(params, s))
   const g = state.data
   const center = g?.nodes.find(n => n.id === g.center_id)
+  const source = author ?? g?.center_id
+  const target = positiveId(filters.target)
 
   const centerOn = (id: string) => {
     const next = new URLSearchParams(location.search)
@@ -86,9 +90,38 @@ function NetworkPage() {
           </details>
         </Section>
       )}
+      {source && !reversed && !state.error && (
+        <Section
+          title="Coauthor path"
+          note="Find a path from the center to another researcher in up to five steps. This search covers all years and ignores the graph filters."
+          action={target && <button type="button" onClick={e => {
+            e.currentTarget.closest('section')?.querySelector('input')?.focus()
+            setFilters({ target: '', target_name: '' })
+          }}>Clear path</button>}
+        >
+          <SearchBar label="Second researcher" onAuthor={a => setFilters({ author: source, target: String(a.author_id), target_name: a.name })} />
+          <div className="more" aria-live="polite">
+            {target && (target === source
+              ? <p>This researcher is already at the center. Choose a different person.</p>
+              : <CoauthorPath source={source} target={target} name={filters.target_name} />)}
+          </div>
+        </Section>
+      )}
       <WholeNetwork />
     </>
   )
+}
+
+function CoauthorPath({ source, target, name }: { source: string; target: string; name: string }) {
+  const state = useResource(`bridge:${source}:${target}`, s => api.bridge(Number(source), Number(target), 5, s))
+  const path = state.data
+  if (state.error) return <Loading {...state} />
+  if (!path) return <p>Looking for a coauthor path…</p>
+  if (!path.found) return <p>{path.message} <a href={`/authors/${target}`}>View <Name>{name || 'the second researcher'}</Name></a></p>
+  return <>
+    <p className="note">Each count shows papers written with the person immediately above.</p>
+    <RankList items={coauthorSteps(path)} />
+  </>
 }
 
 function WholeNetwork() {

@@ -5,7 +5,6 @@ import { Columns, Loading, PageHeader, Section, usePageTitle } from '../componen
 import { usePartialNote, YearChart } from '../components/YearChart'
 import { useResource } from '../hooks/useResource'
 import { count, full, percent } from '../lib/format'
-import { navigate } from '../lib/navigate'
 
 export default function TopicProfile({ id }: { id: string }) {
   const state = useResource(`topic:${id}`, s => api.topic(id, s))
@@ -29,7 +28,7 @@ function TopicPage({ t }: { t: Profile }) {
       <Columns>
         <div>
           <Section title="Papers each year" note={[t.growth_rate != null && `${percent(t.growth_rate)} from 2016 to 2025, against all years before`, partial].filter(Boolean).join('. ')}>
-            <YearChart caption={`Papers about ${t.topic_name} per year`} data={t.yearly_growth.map(y => ({ year: y.year, papers: y.count, change: y.growth_rate }))} onYear={y => navigate(`${papers}&start_year=${y}&end_year=${y}`)} modes={[
+            <YearChart caption={`Papers about ${t.topic_name} per year`} data={t.yearly_growth.map(y => ({ year: y.year, papers: y.count, change: y.growth_rate }))} yearHref={y => `${papers}&start_year=${y}&end_year=${y}`} modes={[
               { id: 'papers', label: 'Papers', series: [{ key: 'papers', label: 'Papers' }] },
               { id: 'change', label: 'Change', series: [{ key: 'change', label: 'Change from the year before' }], format: percent, axis: n => `${n}%` },
             ]} />

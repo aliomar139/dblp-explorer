@@ -14,6 +14,28 @@ from backend.app.services.analytics import completed_year
 from backend.app.services.duckdb import clear_cache, query
 
 
+class ApplicationLifespan(TestCase):
+    def test_local_retrieval_closes_only_on_shutdown(self):
+        with (
+            patch('backend.app.services.title_retrieval.close_full_title_index') as close_index,
+            patch('backend.app.services.local_query_interpreter.close_interpreter') as close_interpreter,
+        ):
+            with TestClient(app):
+                close_index.assert_not_called()
+                close_interpreter.assert_not_called()
+            close_index.assert_called_once_with()
+            close_interpreter.assert_called_once_with()
+
+    def test_interpreter_still_closes_if_title_index_cleanup_fails(self):
+        with (
+            patch('backend.app.services.title_retrieval.close_full_title_index') as close_index,
+            patch('backend.app.services.local_query_interpreter.close_interpreter') as close_interpreter,
+        ):
+            with self.assertRaisesRegex(RuntimeError, 'index close failed'), TestClient(app):
+                close_index.side_effect = RuntimeError('index close failed')
+            close_interpreter.assert_called_once_with()
+
+
 class IntelligenceAPI(TestCase):
     @classmethod
     def setUpClass(cls):
@@ -187,11 +209,27 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(v['active_years'], 4)
         self.assertEqual(v['top_authors'][0]['author_id'], 1)
         self.assertEqual(v['top_authors'][0]['papers'], 5)
+        self.assertEqual(v['top_topics'], [
+            {'topic_id': 1, 'topic_name': 'Artificial Intelligence', 'publication_count': 5},
+        ])
+
+    def test_venue_topics_are_scoped_ranked_and_limited(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.executemany('INSERT INTO topics(topic_id, topic_name) VALUES (?, ?)',
+                           [(i, f'Topic {i}') for i in range(3, 14)])
+            # Insert tied rows in reverse ID order; a different venue has topic 2.
+            db.executemany('INSERT INTO venue_topics VALUES (?, ?, ?, ?)',
+                           [(1, i, 4 if i >= 6 else 3, 0.0) for i in range(13, 2, -1)])
+        rows = self.get('/api/venues/1')['top_topics']
+        self.assertEqual([(r['topic_id'], r['publication_count']) for r in rows],
+                         [(1, 5)] + [(i, 4) for i in range(6, 14)] + [(3, 3)])
+        self.assertEqual(rows[1]['topic_name'], 'Topic 6')
 
     def test_empty_venue(self):
         v = self.get('/api/venues/3')
         self.assertEqual(v['total_publications'], 0)
         self.assertEqual(v['top_authors'], [])
+        self.assertEqual(v['top_topics'], [])
         self.assertIsNone(v['first_publication_year'])
 
     def test_venue_trends_keep_commas_in_repeated_names(self):
@@ -509,6 +547,27 @@ class IntelligenceAPI(TestCase):
         self.assertIn('top_venues', detail)
         self.assertIn('yearly_growth', detail)
 
+    def test_topic_timeline_ignores_nondecimal_digits(self):
+        url = '/api/topics/timeline?topics='
+        default = self.get(url + 'abc')
+        self.assertTrue(default)
+        self.assertEqual(self.get(url + '%C2%B2'), default)
+        chosen = self.get(url + '1')
+        self.assertTrue(chosen)
+        self.assertEqual(self.get(url + '1,%C2%B2,abc'), chosen)
+        self.assertEqual(self.get(url + '%D9%A1'), chosen)
+
+    def test_publication_and_momentum_offset_bounds(self):
+        for route in ('publications/search', 'authors/momentum'):
+            url = f'/api/{route}?offset='
+            for offset in (-1, 10000001, 99999999999999999999):
+                with self.subTest(route=route, offset=offset):
+                    self.assertEqual(self.client.get(url + str(offset)).status_code, 422)
+            for offset in (0, 1, 10000000):
+                with self.subTest(route=route, offset=offset):
+                    result = self.get(url + str(offset))
+                    self.assertEqual(result['offset'], offset)
+
     def test_publications_search_and_detail(self):
         search_res = self.get('/api/publications/search?q=Quantum')
         self.assertIn('items', search_res)
@@ -572,6 +631,26 @@ class IntelligenceAPI(TestCase):
         years = [p['year'] for p in self.get('/api/publications/search')['items']]
         self.assertIsNone(years[-1])
         self.assertEqual(years[:-1], sorted(years[:-1], reverse=True))
+
+    def test_publications_filter_by_record_group(self):
+        types = ['article', 'inproceedings', 'phdthesis', 'mastersthesis',
+                 'incollection', 'book', 'proceedings', None, 'unknown']
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.executemany('UPDATE publications SET type = ? WHERE publication_id = ?',
+                           [(kind, i) for i, kind in enumerate(types, 1)])
+
+        url = '/api/publications/search?record_group='
+        for group, ids in [('journal', [1]), ('conference', [2]), ('thesis', [3, 4]),
+                           ('book', [5, 6, 7, 8, 9])]:
+            with self.subTest(group=group):
+                result = self.get(url + group)
+                self.assertEqual(result['total'], len(ids))
+                self.assertCountEqual([p['publication_id'] for p in result['items']], ids)
+
+        page = self.get(url + f'book&start_year={self.end}&end_year={self.end + 1}&limit=1&offset=1')
+        self.assertEqual(page['total'], 2)
+        self.assertEqual([p['publication_id'] for p in page['items']], [5])
+        self.assertEqual(self.client.get(url + 'article').status_code, 422)
 
     def test_data_quality_is_measured_from_the_database(self):
         audits = {a['metric']: a for a in self.get('/api/data-quality')['audits']}

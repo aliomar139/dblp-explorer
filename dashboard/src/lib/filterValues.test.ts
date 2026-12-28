@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { invalidYear, menuValue, positiveId, yearValue } from './filterValues'
+import { invalidYear, menuValue, positiveId, researcherNameFilter, yearValue } from './filterValues'
 
 test('menu values use their default when an address contains an unsupported choice', () => {
   expect(menuValue('100', ['25', '50', '100'], '50')).toBe('100')
@@ -12,6 +12,17 @@ test('author ids must be positive safe integers', () => {
   for (const value of ['', 'abc', '0', '-1', '1.5', '9007199254740992']) {
     expect(positiveId(value)).toBeUndefined()
   }
+})
+
+test('one character gives a hint without sending a researcher name', () => {
+  for (const value of ['a', ' A ', '\u{20000}']) {
+    expect(researcherNameFilter(value)).toEqual({ query: undefined, showHint: true })
+  }
+})
+
+test('empty names stay quiet and longer names are trimmed before searching', () => {
+  expect(researcherNameFilter('  ')).toEqual({ query: undefined, showHint: false })
+  expect(researcherNameFilter(' Li ')).toEqual({ query: 'Li', showHint: false })
 })
 
 test('year filters accept both ends of the range', () => {
