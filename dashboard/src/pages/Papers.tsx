@@ -11,6 +11,7 @@ import { useResource } from '../hooks/useResource'
 import { useCorpus } from '../lib/corpus'
 import { yearValue } from '../lib/filterValues'
 import { compact, count } from '../lib/format'
+import { paperFilterIds } from '../lib/paperFilterIds'
 import { paperFilterNames } from '../lib/paperFilterNames'
 import { readPagination } from '../lib/pagination'
 import { RECORD_GROUPS } from '../lib/recordTypes'
@@ -47,9 +48,10 @@ function PaperFilter({ label, selected, children, onRemove }: {
 }
 
 export default function Papers() {
-  const [filters, setFilters] = useUrlState(DEFAULTS)
+  const [address, setFilters] = useUrlState(DEFAULTS)
   const corpus = useCorpus()
-  const [topics, setTopics] = useState<Topic[]>([])
+  const [topics, setTopics] = useState<Topic[]>()
+  const filters = { ...address, ...paperFilterIds(address, topics) }
   const change = (next: Partial<typeof DEFAULTS>) => setFilters({ offset: '0', ...next })
 
   useEffect(() => { api.topics().then(setTopics).catch(() => {}) }, [])
@@ -117,7 +119,8 @@ export default function Papers() {
         <label className="field"><span>Topic</span>
           <select value={filters.topic_id} onChange={e => change({ topic_id: e.target.value })}>
             <option value="">Any topic</option>
-            {topics.map(t => <option key={t.topic_id} value={t.topic_id}>{t.topic_name}</option>)}
+            {!topics && filters.topic_id && <option value={filters.topic_id}>Topic {filters.topic_id}</option>}
+            {topics?.map(t => <option key={t.topic_id} value={t.topic_id}>{t.topic_name}</option>)}
           </select>
         </label>
         <YearField label="From year" placeholder={String(corpus?.first_year ?? '')} value={filters.start_year} onChange={start_year => change({ start_year })} />
