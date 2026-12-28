@@ -17,6 +17,12 @@ Thank you to everyone who contributed to this version.
 - A field to choose a venue on the Papers page (#65).
 - A link to all matching papers in the search dialog (#90).
 - A venue can be compared with any other venue, not only with six large ones (#92).
+- A filter for the type of paper on the Papers page (#99).
+- The coauthor path between two researchers on the Network page (#111).
+- A "Stop" button for the assistant, which keeps the part of the answer already shown (#114).
+- The main topics of a venue on its page (#117).
+- A click on a year in the chart of a venue opens its papers from that year (#120).
+- The years and decades in the tables of the charts are links, so their papers can be opened with the keyboard (#115).
 - The README steps are also tested on macOS (#63).
 - Tests for the researcher suggestions, the researcher and venue searches and the longest careers (#75).
 - Tests for the chart axis ranges and year labels (#15).
@@ -57,6 +63,11 @@ Thank you to everyone who contributed to this version.
 - The assistant uses its built-in answers when the language model cannot be reached, and no longer marks an answer that could not be written as answered (#93).
 - The Topics page keeps the chosen field and charts in the address, so they stay when you go back or share the link (#94).
 - The Papers and Network pages say so when a year is not used because it is outside 1800 to 2100 (#95).
+- A link to the page that is already open updates its filters and results (#116).
+- One letter in the name field of the Researchers page shows a hint and keeps the list. It gave an error (#118).
+- The researcher and venue filters on the Papers page show the name from DBLP, not the one in the address (#119).
+- The API answers with a clear error when an offset is too large, and ignores topic ids it cannot read (#113).
+- The API no longer warns about a deprecated shutdown function when it starts (#112).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
