@@ -33,11 +33,20 @@ test('year filters accept both ends of the range', () => {
   }
 })
 
-test('year fields warn only about complete years that cannot be used', () => {
-  for (const value of ['', '1', '17', '170', '1800', '2020', '2100']) {
-    expect(invalidYear(value)).toBe(false)
+test('while typing, year fields warn only about complete years that cannot be used', () => {
+  for (const value of ['', '1', '2', '17', '20', '170', '201', '1800', '2010', '2020', '2100']) {
+    expect(invalidYear(value, true)).toBe(false)
   }
   for (const value of ['1700', '1799', '2101', '99999', '02000']) {
+    expect(invalidYear(value, true)).toBe(true)
+  }
+})
+
+test('after typing, year fields also warn about years with fewer than four digits', () => {
+  for (const value of ['', '1800', '2010', '2100']) {
+    expect(invalidYear(value)).toBe(false)
+  }
+  for (const value of ['2', '20', '201', '999', '-5', '20.5', '1700', '2101', '99999']) {
     expect(invalidYear(value)).toBe(true)
   }
 })

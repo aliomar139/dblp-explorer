@@ -101,6 +101,7 @@ Thank you to everyone who contributed to this version.
 - `/api/publications/search` answers with an error when the first year is after the last year. It returned no papers (#213).
 - One letter in the title search of the Papers page shows a hint (#218).
 - The venue growth chart and the topic charts have a name for screen readers (#215).
+- A year with fewer than four digits, such as "999", shows the message that it is not used once you leave the field (#170).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 

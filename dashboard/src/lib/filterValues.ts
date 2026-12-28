@@ -21,6 +21,8 @@ export function yearValue(value: string): string | undefined {
   return year >= 1800 && year <= 2100 ? value : undefined
 }
 
-export function invalidYear(value: string): boolean {
-  return /^-?\d{4,}$/.test(value) && yearValue(value) === undefined
+/** While someone is typing, fewer than four digits may still become a year. */
+export function invalidYear(value: string, typing = false): boolean {
+  const complete = typing ? /^-?\d{4,}$/.test(value) : value.trim() !== '' && Number.isFinite(Number(value))
+  return complete && yearValue(value) === undefined
 }
