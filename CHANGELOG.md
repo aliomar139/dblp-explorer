@@ -30,6 +30,7 @@ Thank you to everyone who contributed to this version.
 - A "Copy link" button on the Venues, Topics and Network pages (#141).
 - A title search finds papers that contain all the words in any order. Words in double quotes keep their order (#144).
 - Researchers are found with the last name first, as in "Stonebraker, Michael" (#162).
+- Paper titles are found without typing their accents, so "Paul Erdos" finds "Paul Erdős" (#198).
 - The assistant keeps the last question and answer when you open a record and go back, with a "Start again" button (#158).
 - The README steps are also tested on macOS (#63), once a week.
 - Tests for the researcher suggestions, the researcher and venue searches and the longest careers (#75).
@@ -87,6 +88,13 @@ Thank you to everyone who contributed to this version.
 - The assistant understands "Who worked with" and similar questions, and writes "1 shared publication" (#161).
 - "Find in the network" finds people without typing the accents of their names (#164).
 - The Network page says when a researcher in the link does not exist, without a "Try again" button (#155).
+- The assistant answers how many papers were published in a year or are in the database. It took "were" for a name, and "total publications in 2010" ignored the year (#199).
+- `/api/publications/search` answers one-letter searches with an error. It ignored them and returned every paper (#197).
+- `/api/venues/heatmap` accepts venues with a comma in their name, with `venue` repeated for each one (#192).
+- Without JavaScript, the page says that it needs it. It was empty (#196).
+- The browser bar on phones follows the theme chosen in the menu, not only the device (#195).
+- The record types on the Overview page are sorted by the name shown (#194).
+- Screen readers announce the chart and table button correctly (#193), and whether a "Show all" list is open (#191).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
