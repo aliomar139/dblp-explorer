@@ -135,7 +135,7 @@ _YEAR_PHRASE = (rf'(?:\s+(?:{DECADE_PHRASE}|'
 # Words that say how to rank or count, not which papers. Anything else in a question is a condition.
 _GENERAL_WORDS = frozenset(
     'a all an and are at by can count database dataset dblp descending did do does find for get give had has have highest i in is '
-    'journal journals largest list me most number of on order overall paper papers per please prolific publication '
+    'biggest journal journals largest list me most number of on order overall paper papers per please productive prolific publication '
     'publications publish published publishes publishing rank ranked ranking researcher researchers author authors '
     'show tell the their there these top total venue venues volume was were what which who whose with written wrote '
     'year years you'.split())
@@ -289,7 +289,7 @@ def _corpus_count_answer(year_from: int | None, year_to: int | None,
 def _ranking_answer(kind: str, question: str, year_from: int | None,
                     year_to: int | None) -> AssistantQueryResponse:
     # Only a count attached to the ranked noun can set the limit, never a year filter.
-    match = re.search(r'\b([1-9]\d{0,2})\s+(?:most\s+prolific\s+)?'
+    match = re.search(r'\b([1-9]\d{0,2})\s+(?:(?:most\s+(?:prolific|productive)|largest|biggest)\s+)?'
                       r'(?:venues?|journals?|authors?|researchers?)\b', question, re.I)
     requested = int(match.group(1)) if match else 10
     limit = min(requested, 10)
@@ -559,10 +559,10 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                        code='invalid_year_range')
     try:
         general = not _has_other_condition(q)
-        if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most)\b.*\b(?:venues?|journals?)\b|\b(?:venues?|journals?)\b.*\bmost\s+(?:papers|publications)', lower):
+        if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most|largest|biggest)\b.*\b(?:venues?|journals?)\b|\b(?:venues?|journals?)\b.*\bmost\s+(?:papers|publications)', lower):
             return _ranking_answer('venue', q, year_from, year_to)
 
-        if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most prolific)\b.*\b(?:authors?|researchers?)\b|\b(?:(?:authors?|researchers?)\b.*|who\s+(?:has|have)\s+(?:the\s+)?)\bmost\s+(?:papers|publications)', lower):
+        if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most (?:prolific|productive))\b.*\b(?:authors?|researchers?)\b|\b(?:(?:authors?|researchers?)\b.*|who\s+(?:has|have)\s+(?:the\s+)?)\bmost\s+(?:papers|publications)', lower):
             return _ranking_answer('author', q, year_from, year_to)
 
         if re.search(r'\b(?:publication|publishing|paper)\s+trend|\bpublications?\s+per\s+year|\bpapers?\s+per\s+year', lower):
