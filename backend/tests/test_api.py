@@ -719,6 +719,21 @@ class IntelligenceAPI(TestCase):
         self.assertIn('New Researcher has 4 distinct', self.ask('How many papers did New Researcher publish?')['answer'])
         self.assertEqual(self.ask('How many papers did Nobody Known publish?')['status'], 'not_found')
 
+    def test_paper_count_year_ranges(self):
+        for question, sentence in (
+            (f'How many papers did New Researcher publish since {self.end}?',
+             f'New Researcher has 4 distinct DBLP publications from {self.end} onward.'),
+            (f'How many papers in New Venue before {self.end}?',
+             f'New Venue has 1 distinct DBLP publication through {self.end - 1}.'),
+            (f'How many papers did New Researcher publish in New Venue from {self.start} to {self.end}?',
+             f'New Researcher has 1 distinct DBLP publication in New Venue from {self.start} to {self.end}.'),
+        ):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn(sentence, answer['answer'])
+                self.assertNotIn('..', answer['answer'])
+
     def test_assistant_recognizes_collaborator_questions(self):
         expected = self.ask('Who collaborated with New Researcher?')
         self.assertEqual(expected['status'], 'answered', expected)
