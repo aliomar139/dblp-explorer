@@ -622,6 +622,27 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual(answer['sources'], expected['sources'])
                 self.assertEqual(answer['calculations'], expected['calculations'])
 
+    def test_assistant_counts_distinct_coauthors_beyond_ranking_limit(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            # Author 1 already shares paper 4 with author 3. Add a second shared
+            # paper and eleven new coauthors, including two with the same name.
+            db.execute('INSERT INTO publication_authors VALUES (5, 1)')
+            db.executemany('INSERT INTO authors VALUES (?, ?)',
+                           [(i, 'Guest' if i < 12 else f'Guest {i}') for i in range(10, 21)])
+            db.executemany('INSERT INTO publication_authors VALUES (5, ?)', [(i,) for i in range(10, 21)])
+        for term in ('coauthors', 'collaborators'):
+            answer = self.ask(f'How many {term} does New Researcher have?')
+            self.assertEqual(answer['status'], 'answered', answer)
+            self.assertIn('12 distinct coauthors', answer['answer'])
+            self.assertEqual(answer['sources'][0]['href'], '/authors/3')
+            self.assertEqual(answer['calculations'][0]['result']['coauthor_count'], 12)
+
+    def test_assistant_coauthor_count_requires_one_author(self):
+        solo = self.ask('How many coauthors does Solo Researcher have?')
+        self.assertIn('0 distinct coauthors', solo['answer'])
+        for name, status in [('Unknown Person', 'not_found'), ('Same Name', 'ambiguous')]:
+            self.assertEqual(self.ask(f'How many coauthors does {name} have?')['status'], status)
+
     def test_assistant_formats_each_collaborator_count(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
             db.execute("UPDATE authors SET name='Example Author 0001' WHERE author_id=1")

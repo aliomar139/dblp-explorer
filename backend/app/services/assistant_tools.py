@@ -360,6 +360,20 @@ def shared_publications(author_a: int, author_b: int, limit: int = 10) -> Eviden
                      'qualification': AUTHOR_IDENTITY_NOTE})
 
 
+def coauthor_count(author_id: int) -> Evidence:
+    """Count each other author once across all papers shared with this author."""
+    require_fields('publication_authors', {'publication_id', 'author_id'})
+    row = _select(
+        'SELECT count(DISTINCT pb.author_id) AS coauthor_count '
+        'FROM publication_authors pa '
+        'JOIN publication_authors pb ON pb.publication_id=pa.publication_id '
+        'WHERE pa.author_id=? AND pb.author_id<>pa.author_id',
+        (author_id,))[0]
+    return Evidence('calculation', row,
+                    'Distinct author IDs sharing a publication with the resolved author, excluding that author',
+                    {'author_id': author_id, 'qualification': AUTHOR_IDENTITY_NOTE})
+
+
 def author_collaborators(author_id: int, limit: int = 10) -> Evidence:
     """Rank collaborators by distinct shared DBLP publication records."""
     limit = min(max(int(limit), 1), 10)

@@ -277,11 +277,16 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
                    calculations=[_calculation(evidence)])
 
 
-def _collaborator_answer(name: str) -> AssistantQueryResponse:
+def _collaborator_answer(name: str, *, count_only: bool = False) -> AssistantQueryResponse:
     found, error = _resolve('author', name)
     if error:
         return error
     author = found[0]
+    if count_only:
+        evidence = tools.coauthor_count(int(author.row['author_id']))
+        count = _counted(int(evidence.row['coauthor_count']), 'distinct coauthor')
+        return _answer('answered', f"{author.row['name']} has {count} in DBLP. Author names may group homonyms.",
+                       sources=[_source(author)], calculations=[_calculation(evidence)])
     evidence = tools.author_collaborators(int(author.row['author_id']))
     rows = evidence.row['collaborators']
     if not rows:
@@ -658,6 +663,12 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                     "Author names may group homonyms.")
             return _answer('answered', text, sources=source_rows,
                            calculations=[_calculation(evidence)])
+
+        count_match = re.fullmatch(
+            r'\s*how\s+many\s+(?:co-?authors|collaborators)\s+does\s+(.+?)\s+have[?!.]*\s*', q, re.I)
+        if count_match:
+            name = count_match.group(1).strip().strip('“”"\'')
+            return _collaborator_answer(name, count_only=True)
 
         collaborator_match = re.search(
             r'^\s*(?:who\s+(?:has\s+)?(?:coauthored|collaborated|worked)\s+with\s+|'
