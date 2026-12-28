@@ -29,6 +29,7 @@ Thank you to everyone who contributed to this version.
 - Researchers and venues are found without typing the accents of their names, so "Ugur Cetintemel" finds "Ugur Çetintemel" (#140).
 - A "Copy link" button on the Venues, Topics and Network pages (#141).
 - A title search finds papers that contain all the words in any order. Words in double quotes keep their order (#144).
+- Researchers are found with the last name first, as in "Stonebraker, Michael" (#162).
 - The assistant keeps the last question and answer when you open a record and go back, with a "Start again" button (#158).
 - The README steps are also tested on macOS (#63), once a week.
 - Tests for the researcher suggestions, the researcher and venue searches and the longest careers (#75).
@@ -83,6 +84,8 @@ Thank you to everyone who contributed to this version.
 - The assistant finds names typed without their accents. When several names match, it lists them (#151).
 - The assistant understands more questions about how many papers two people wrote together (#152).
 - "Top 5 venues" lists five venues. The assistant's rankings always listed ten (#153).
+- The assistant understands "Who worked with" and similar questions, and writes "1 shared publication" (#161).
+- "Find in the network" finds people without typing the accents of their names (#164).
 - The Network page says when a researcher in the link does not exist, without a "Try again" button (#155).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
