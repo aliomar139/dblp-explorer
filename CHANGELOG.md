@@ -106,6 +106,12 @@ Thank you to everyone who contributed to this version.
 - Researcher names with accents are sorted next to their plain letter (#225).
 - The assistant counts the papers of a researcher in one venue (#220) and the coauthors of a researcher (#221).
 - The assistant understands "Show the coauthors of" and "List the coauthors of" (#223), and compares two names without the word "authors" or "venues" (#226).
+- The first line of the assistant's rankings names the years they cover (#229).
+- The assistant finds venues whose name ends with a period, such as "Proc. VLDB Endow.", when the name ends the question (#232).
+- A year with fewer than four digits, such as "999", shows a message once you leave the field (#230).
+- The team sizes on the Overview page say that they are shares of the papers with a listed author (#231).
+- The search on the Overview page finds topics. In the search dialog, the other results still appear if the topics cannot be loaded (#233).
+- Screen readers announce the number of search results, or that nothing was found (#234).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
