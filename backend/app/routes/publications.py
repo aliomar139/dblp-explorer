@@ -35,6 +35,9 @@ def search_publications(
     limit = 20 if not isinstance(limit, int) else limit
     offset = 0 if not isinstance(offset, int) else offset
 
+    if start_year is not None and end_year is not None and start_year > end_year:
+        raise HTTPException(422, 'Start year must not exceed end year')
+
     clauses = []
     params = []
 

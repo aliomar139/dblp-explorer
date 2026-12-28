@@ -78,7 +78,9 @@ export default function Papers() {
     sort_by: filters.sort_by === 'title' ? 'title' : 'year', sort_order: order as 'asc' | 'desc', limit, offset,
   }
   const reversed = Boolean(params.start_year && params.end_year && params.start_year > params.end_year)
-  const state = useResource(`papers:${JSON.stringify(params)}`, s => api.publicationsSearch(params, s))
+  const state = useResource(`papers:${JSON.stringify(params)}`, async s =>
+    reversed ? null : api.publicationsSearch(params, s)
+  )
   // Keep the names visible while the next page of papers loads.
   const [lastPage, setLastPage] = useState<PublicationItem[]>([])
   useEffect(() => { if (state.data) setLastPage(state.data.items) }, [state.data])
@@ -133,12 +135,13 @@ export default function Papers() {
       </div>
 
       <div className="results-line">
-        <p aria-live="polite">{state.data ? count(state.data.total, 'paper') : state.error ? '' : 'Searching'}</p>
+        <p aria-live="polite">{state.data ? count(state.data.total, 'paper') : reversed || state.error ? '' : 'Searching'}</p>
         {filtered && <button type="button" className="plain" onClick={() => change({ q: '', author: '', author_id: '', venue: '', venue_id: '', record_group: '', topic_id: '', start_year: '', end_year: '' })}>Clear filters</button>}
       </div>
-      {!state.data ? <Loading {...state} lines={10} />
+      {reversed ? <Empty><p>The first year is after the last year.</p></Empty>
+        : !state.data ? <Loading {...state} lines={10} />
         : state.data.total > 0 && offset >= state.data.total ? <PastLastPage onFirstPage={() => change({})} />
-        : !state.data.items.length ? <Empty><p>{reversed ? 'The first year is after the last year.' : 'No paper matches all of these filters. Titles must contain every word. Use double quotes, as in "query optimization", for words that belong together.'}</p></Empty>
+        : !state.data.items.length ? <Empty><p>No paper matches all of these filters. Titles must contain every word. Use double quotes, as in "query optimization", for words that belong together.</p></Empty>
         : <>
           <RecordList papers={state.data.items} highlight={params.author_id} />
           <Pagination label="papers" total={state.data.total} offset={offset} limit={limit} onChange={(o, l) => { setFilters({ offset: String(o), limit: String(l) }); window.scrollTo(0, 0) }} />

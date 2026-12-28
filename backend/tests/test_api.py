@@ -766,6 +766,23 @@ class IntelligenceAPI(TestCase):
         self.assertIn('category', dist[0])
         self.assertIn('percentage', dist[0])
 
+    def test_publication_search_year_bounds(self):
+        url = '/api/publications/search'
+        response = self.client.get(url, params={'start_year': 2010, 'end_year': 2000})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()['detail'], 'Start year must not exceed end year')
+
+        for params, expected_ids in [
+            ({'start_year': self.end, 'end_year': self.end}, {4, 5}),
+            ({'start_year': self.end}, {4, 5, 6, 7}),
+            ({'end_year': self.start}, {1, 2, 3}),
+            ({}, set(range(1, 10))),
+        ]:
+            with self.subTest(params=params):
+                response = self.client.get(url, params=params)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual({p['publication_id'] for p in response.json()['items']}, expected_ids)
+
     def test_publication_search_query_length(self):
         url = '/api/publications/search'
         for q in ('x', ' x '):
