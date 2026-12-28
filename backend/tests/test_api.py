@@ -10,7 +10,9 @@ from urllib.parse import quote, urlencode
 import duckdb
 from fastapi.testclient import TestClient
 from backend.app.main import app
+from backend.app.routes.assistant import _answer_cache, _execute_interpreted_plan
 from backend.app.services import agentic_rag
+from backend.app.services import assistant_tools as tools
 from backend.app.services.analytics import completed_year
 from backend.app.services.duckdb import clear_cache, query
 
@@ -558,7 +560,7 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual(answer['status'], 'answered')
                 self.assertTrue(answer['answer'].startswith('New Venue has 4 distinct DBLP publications.'), answer['answer'])
                 self.assertEqual(answer['sources'][0]['kind'], 'venue')
-        self.assertIn(f'New Venue has 1 distinct DBLP publications in {self.end}.', self.ask(f'How many papers in New Venue in {self.end}?')['answer'])
+        self.assertIn(f'New Venue has 1 distinct DBLP publication in {self.end}.', self.ask(f'How many papers in New Venue in {self.end}?')['answer'])
         self.assertIn('New Researcher has 4 distinct', self.ask('How many papers did New Researcher publish?')['answer'])
         self.assertEqual(self.ask('How many papers did Nobody Known publish?')['status'], 'not_found')
 
@@ -608,6 +610,29 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual(answer['status'], 'answered', answer)
                 self.assertEqual(answer['calculations'][0]['result']['shared_count'], 1)
                 self.assertEqual(answer['calculations'][0]['filters']['author_ids'], [3, 1])
+
+    def test_assistant_uses_the_singular_for_one_publication(self):
+        self.addCleanup(_answer_cache.clear)
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE authors SET name='Example Author 0001' WHERE author_id=1")
+        pair = {'author_a': 'New Researcher', 'author_b': 'Example Author 0001'}
+        for count, plural in ((0, 's'), (1, ''), (2, 's'), (1234, 's')):
+            counted = tools.Evidence('publication_count', {'publication_count': count}, 'count', {})
+            shared = tools.Evidence('shared_publications', {'shared_count': count, 'publications': []}, 'count', {})
+            with self.subTest(count=count), \
+                 patch('backend.app.routes.assistant.tools.publication_count', return_value=counted), \
+                 patch('backend.app.routes.assistant.tools.shared_publications', return_value=shared):
+                _answer_cache.clear()
+                text = self.ask('How many papers in New Venue?')['answer']
+                self.assertEqual(text, f'New Venue has {count:,} distinct DBLP publication{plural}.')
+                text = self.ask('Compare authors New Researcher and Example Author 0001')['answer']
+                self.assertEqual(text, f'New Researcher: {count:,} distinct publication{plural}; '
+                                       f'Example Author 0001: {count:,} distinct publication{plural}.')
+                sentence = f'share {count:,} distinct DBLP publication record{plural}. '
+                text = self.ask('Did New Researcher and Example Author 0001 publish together?')['answer']
+                self.assertIn(sentence, text)
+                interpreted = _execute_interpreted_plan({'intent': 'coauthor_pair', 'slots': pair})
+                self.assertIn(sentence, interpreted.answer)
 
     def test_assistant_identifies_only_the_missing_coauthor(self):
         for question in ('How many papers did Nobody Known and New Researcher write together?',

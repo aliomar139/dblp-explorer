@@ -214,12 +214,16 @@ def _resolve(kind: str, name: str) -> tuple[list[tools.Evidence], AssistantQuery
     return found, None
 
 
+def _counted(count: int, noun: str) -> str:
+    return f"{count:,} {noun}{'' if count == 1 else 's'}"
+
+
 def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None, year_to: int | None) -> AssistantQueryResponse:
     evidence = tools.publication_count(kind, int(found.row[f'{kind}_id']), year_from, year_to)
     interval = ''
     if year_from is not None or year_to is not None:
         interval = f" in {year_from}" if year_from == year_to else f" in {year_from if year_from is not None else 'all years'}–{year_to if year_to is not None else 'all years'}"
-    text = f"{found.row['name']} has {int(evidence.row['publication_count']):,} distinct DBLP publications{interval}."
+    text = f"{found.row['name']} has {_counted(int(evidence.row['publication_count']), 'distinct DBLP publication')}{interval}."
     if kind == 'author':
         text += ' Author names may group homonyms.'
     return _answer('answered', text, sources=[_source(found)], calculations=[_calculation(evidence)])
@@ -362,7 +366,7 @@ def _execute_interpreted_plan(plan: dict, question: str = '') -> AssistantQueryR
         evidence = tools.shared_publications(left_id, right_id)
         source_rows = [_source(item) for item in resolved]
         source_rows.extend(_source(tools.Evidence('paper', row)) for row in evidence.row['publications'])
-        text = f"The matched author records share {int(evidence.row['shared_count']):,} distinct DBLP publication records. Author names may group homonyms."
+        text = f"The matched author records share {_counted(int(evidence.row['shared_count']), 'distinct DBLP publication record')}. Author names may group homonyms."
         return _answer('answered', text, sources=source_rows, calculations=[_calculation(evidence)])
     if intent == 'collaborator_ranking':
         return _collaborator_answer(slots['author'])
@@ -647,7 +651,7 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             count = evidence.row['shared_count']
             source_rows = [_source(item) for item in resolved]
             source_rows.extend(_source(tools.Evidence('paper', row)) for row in rows)
-            text = (f"The matched author records share {int(count):,} distinct DBLP publication records. "
+            text = (f"The matched author records share {_counted(int(count), 'distinct DBLP publication record')}. "
                     "Author names may group homonyms.")
             return _answer('answered', text, sources=source_rows,
                            calculations=[_calculation(evidence)])
@@ -687,8 +691,8 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                     'filters': filters, 'database_version': tools.database_version(),
                     'result': {'counts': [int(count.row['publication_count']) for count in counts]}}
             return _answer('answered',
-                           f"{labels[0]}: {int(counts[0].row['publication_count']):,} distinct publications; "
-                           f"{labels[1]}: {int(counts[1].row['publication_count']):,} distinct publications.",
+                           f"{labels[0]}: {_counted(int(counts[0].row['publication_count']), 'distinct publication')}; "
+                           f"{labels[1]}: {_counted(int(counts[1].row['publication_count']), 'distinct publication')}.",
                            sources=[_source(item) for item in entities], calculations=[calc])
 
         author_question = re.sub(

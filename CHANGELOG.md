@@ -95,6 +95,7 @@ Thank you to everyone who contributed to this version.
 - The browser bar on phones follows the theme chosen in the menu, not only the device (#195).
 - The record types on the Overview page are sorted by the name shown (#194).
 - Screen readers announce the chart and table button correctly (#193), and whether a "Show all" list is open (#191).
+- The assistant writes "1 publication" instead of "1 publications" in its counts (#187).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
