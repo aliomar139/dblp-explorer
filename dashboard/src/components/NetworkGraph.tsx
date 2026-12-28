@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as d3 from 'd3'
 import type { Graph, GraphNode } from '../api'
 import { count, full } from '../lib/format'
+import { nameIncludes } from '../lib/nameMatch'
 import { Name } from './Page'
 
 type Node = GraphNode & d3.SimulationNodeDatum
@@ -153,8 +154,8 @@ export function NetworkGraph({ graph, highlight = '', compact = false, onCenterN
   // Fade everything outside the chosen group or the typed name.
   useEffect(() => {
     const members = group === undefined ? undefined : new Set(graph.nodes.filter(n => n.community_id === group).map(n => n.id))
-    const text = highlight.trim().toLowerCase()
-    const hidden = (id: string) => Boolean((members && !members.has(id)) || (text && !names.get(id)?.toLowerCase().includes(text)))
+    const text = highlight.trim()
+    const hidden = (id: string) => Boolean((members && !members.has(id)) || (text && !nameIncludes(names.get(id) ?? '', text)))
     const root = d3.select(svg.current)
     root.selectAll<SVGElement, Node>('.node, .node-name').classed('is-hidden', n => hidden(n.id)).classed('is-selected', n => n.id === selected)
     root.selectAll<SVGLineElement, Edge>('.edge').classed('is-hidden', e => hidden(byId(e.source)) || hidden(byId(e.target)))

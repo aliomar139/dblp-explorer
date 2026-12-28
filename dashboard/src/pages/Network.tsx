@@ -14,6 +14,7 @@ import { coauthorSteps } from '../lib/coauthorPath'
 import { useCorpus } from '../lib/corpus'
 import { compact, count, full } from '../lib/format'
 import { menuValue, positiveId, yearValue } from '../lib/filterValues'
+import { nameIncludes } from '../lib/nameMatch'
 import { navigate } from '../lib/navigate'
 import { useUrlState } from '../lib/urlState'
 
@@ -60,7 +61,7 @@ function NetworkPage() {
     next.delete('author')
     navigate(next.size ? `/network?${next}` : '/network')
   }
-  const found = filters.highlight && g ? g.nodes.filter(n => n.name.toLowerCase().includes(filters.highlight.toLowerCase())).length : undefined
+  const found = filters.highlight && g ? g.nodes.filter(n => nameIncludes(n.name, filters.highlight)).length : undefined
 
   return (
     <>
@@ -96,7 +97,7 @@ function NetworkPage() {
             : <Empty><p>No coauthor matches these filters. Lower the number of papers together, or widen the years.</p></Empty>}
           <details open={showTable} onToggle={e => setShowTable(e.currentTarget.open)}>
             <summary>Everyone in this network as a table</summary>
-            {showTable && <DataTable rows={g.nodes.filter(n => !filters.highlight || n.name.toLowerCase().includes(filters.highlight.toLowerCase()))} rowKey={n => n.id} caption="People in this network" columns={[
+            {showTable && <DataTable rows={g.nodes.filter(n => !filters.highlight || nameIncludes(n.name, filters.highlight))} rowKey={n => n.id} caption="People in this network" columns={[
               { key: 'name', label: 'Name', render: n => <a href={`/authors/${n.id}`}><Name>{n.name}</Name></a>, value: n => n.name },
               { key: 'papers', label: 'Papers', render: n => full(n.publications), value: n => n.publications, numeric: true },
               { key: 'coauthors', label: 'Coauthors', wide: true, render: n => full(n.collaborators), value: n => n.collaborators, numeric: true },
