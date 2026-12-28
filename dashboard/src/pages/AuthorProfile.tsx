@@ -3,7 +3,7 @@ import { api, type AuthorProfile as Profile, type CareerIntelligence } from '../
 import { BoardButton, CsvButton, PrintButton } from '../components/Actions'
 import { RankList, RecordList } from '../components/Lists'
 import { NetworkGraph } from '../components/NetworkGraph'
-import { Columns, Loading, Name, PageHeader, Section, usePageTitle } from '../components/Page'
+import { Columns, Loading, MissingRecord, Name, PageHeader, Section, usePageTitle } from '../components/Page'
 import { usePartialNote, YearChart } from '../components/YearChart'
 import { useResource } from '../hooks/useResource'
 import { count, full, percent, years } from '../lib/format'
@@ -13,7 +13,8 @@ const SHOWN = 10
 
 export default function AuthorProfile({ id }: { id: string }) {
   const state = useResource(`author:${id}`, s => api.author(id, s))
-  usePageTitle(state.data ? undefined : state.error ? 'Could not load researcher' : 'Loading researcher')
+  usePageTitle(state.status === 404 ? undefined : state.data ? undefined : state.error ? 'Could not load researcher' : 'Loading researcher')
+  if (state.status === 404) return <MissingRecord kind="Researcher" />
   if (!state.data) return <Loading {...state} lines={10} />
   return <Author id={id} a={state.data} />
 }

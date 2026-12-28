@@ -1,14 +1,15 @@
 import { api, type TopicProfile as Profile } from '../api'
 import { BoardButton, CsvButton, PrintButton } from '../components/Actions'
 import { RankList } from '../components/Lists'
-import { Columns, Loading, PageHeader, Section, usePageTitle } from '../components/Page'
+import { Columns, Loading, MissingRecord, PageHeader, Section, usePageTitle } from '../components/Page'
 import { usePartialNote, YearChart } from '../components/YearChart'
 import { useResource } from '../hooks/useResource'
 import { count, full, percent } from '../lib/format'
 
 export default function TopicProfile({ id }: { id: string }) {
   const state = useResource(`topic:${id}`, s => api.topic(id, s))
-  usePageTitle(state.data ? undefined : state.error ? 'Could not load topic' : 'Loading topic')
+  usePageTitle(state.status === 404 ? undefined : state.data ? undefined : state.error ? 'Could not load topic' : 'Loading topic')
+  if (state.status === 404) return <MissingRecord kind="Topic" />
   if (!state.data) return <Loading {...state} lines={10} />
   return <TopicPage t={state.data} />
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, type PublicationAuthor } from '../api'
 import { BoardButton, PrintButton } from '../components/Actions'
 import { RecordList, TypeMark } from '../components/Lists'
-import { Loading, Name, Section, usePageTitle } from '../components/Page'
+import { Loading, MissingRecord, Name, Section, usePageTitle } from '../components/Page'
 import { useResource } from '../hooks/useResource'
 import { paperTitle } from '../lib/format'
 import { recordLabel } from '../lib/recordTypes'
@@ -10,7 +10,8 @@ import { recordLabel } from '../lib/recordTypes'
 export default function PaperDetail({ id }: { id: string }) {
   const state = useResource(`paper:${id}`, s => api.publication(id, s))
   const paper = state.data
-  usePageTitle(paper ? paperTitle(paper.title) : state.error ? 'Could not load paper' : 'Loading paper')
+  usePageTitle(state.status === 404 ? undefined : paper ? paperTitle(paper.title) : state.error ? 'Could not load paper' : 'Loading paper')
+  if (state.status === 404) return <MissingRecord kind="Paper" />
   if (!paper) return <Loading {...state} />
 
   const source = [paper.venue_name, paper.year].filter(Boolean).join(', ')

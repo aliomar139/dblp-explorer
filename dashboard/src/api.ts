@@ -400,6 +400,15 @@ const GET_CACHE_TTL_MS = 60_000
 const GET_CACHE_MAX_ENTRIES = 128
 const getCache = new Map<string, { expiresAt: number; value: unknown }>()
 
+export class HttpError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const cached = getCache.get(path)
   if (cached && cached.expiresAt > Date.now()) {
@@ -412,7 +421,7 @@ export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${API}${path}`, { signal })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
-    throw new Error(typeof body?.detail === 'string' ? body.detail : `Request failed (${res.status}). Please try again.`)
+    throw new HttpError(res.status, typeof body?.detail === 'string' ? body.detail : `Request failed (${res.status}). Please try again.`)
   }
   const value = await res.json() as T
   getCache.set(path, { expiresAt: Date.now() + GET_CACHE_TTL_MS, value })
