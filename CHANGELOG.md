@@ -95,7 +95,12 @@ Thank you to everyone who contributed to this version.
 - The browser bar on phones follows the theme chosen in the menu, not only the device (#195).
 - The record types on the Overview page are sorted by the name shown (#194).
 - Screen readers announce the chart and table button correctly (#193), and whether a "Show all" list is open (#191).
-- The assistant writes "1 publication" instead of "1 publications" in its counts (#187).
+- The assistant writes "1 publication" instead of "1 publications" in its counts (#217).
+- The assistant counts conference papers or journal papers when a question asks for them. It gave the number of all papers (#214).
+- The assistant understands decades, as in "Top venues in the 1990s" (#216).
+- `/api/publications/search` answers with an error when the first year is after the last year. It returned no papers (#213).
+- One letter in the title search of the Papers page shows a hint (#218).
+- The venue growth chart and the topic charts have a name for screen readers (#215).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
