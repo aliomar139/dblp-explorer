@@ -794,6 +794,26 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual(answer['calculations'][0]['result']['shared_count'], 1)
                 self.assertEqual(answer['calculations'][0]['filters']['author_ids'], [3, 1])
 
+    def test_assistant_accepts_shared_paper_wording(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE authors SET name='Example Author 0001' WHERE author_id=1")
+        pair = 'New Researcher and Example Author 0001'
+        expected = self.ask(f'How many papers did {pair} write together?')
+        for noun in ('papers', 'publications'):
+            for question in (f'{noun.title()} shared by {pair}', f'Shared {noun} of {pair}?'):
+                with self.subTest(question=question):
+                    answer = self.ask(question)
+                    for field in ('status', 'answer', 'sources', 'calculations'):
+                        self.assertEqual(answer[field], expected[field], question)
+
+        missing = self.ask('How many papers did New Researcher and Nobody Known write together?')
+        for question in ('Papers shared by New Researcher and Nobody Known',
+                         'Shared publications of New Researcher and Nobody Known'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                for field in ('status', 'answer', 'sources', 'calculations'):
+                    self.assertEqual(answer[field], missing[field], question)
+
     def test_assistant_uses_the_singular_for_one_publication(self):
         self.addCleanup(_answer_cache.clear)
         with duckdb.connect(str(self.use_fixture_copy())) as db:

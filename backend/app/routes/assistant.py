@@ -681,6 +681,10 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             r'(.+?)\s+(?:and|&)\s+(.+?)\s+'
             r'(?:co-?author(?:ed)?|(?:publish(?:ed)?|write|written)(?:\s+papers)?\s+together)'
             r'(?:\s+(?:(?:any|a)\s+)?(?:papers?|publications?))?[?!.]*\s*$', q, re.I)
+        if not pair_match:
+            pair_match = re.fullmatch(
+                r'\s*(?:(?:papers|publications)\s+shared\s+by|shared\s+(?:papers|publications)\s+of)\s+'
+                r'(.+?)\s+(?:and|&)\s+(.+?)[?!.]*\s*', q, re.I)
         if pair_match:
             names = [part.strip().strip('“”\"\'') for part in pair_match.groups()]
             resolved = []
