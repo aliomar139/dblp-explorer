@@ -219,15 +219,22 @@ def _counted(count: int, noun: str) -> str:
     return f"{count:,} {noun}{'' if count == 1 else 's'}"
 
 
-def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None, year_to: int | None) -> AssistantQueryResponse:
-    evidence = tools.publication_count(kind, int(found.row[f'{kind}_id']), year_from, year_to)
+def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None,
+                        year_to: int | None, venue: tools.Evidence | None = None) -> AssistantQueryResponse:
+    sources = [_source(found)]
+    location = ''
+    if venue is not None:
+        sources.append(_source(venue))
+        location = f" in {venue.row['name']}"
+    evidence = tools.publication_count(kind, int(found.row[f'{kind}_id']), year_from, year_to,
+                                       venue_id=int(venue.row['venue_id']) if venue else None)
     interval = ''
     if year_from is not None or year_to is not None:
         interval = f" in {year_from}" if year_from == year_to else f" in {year_from if year_from is not None else 'all years'}–{year_to if year_to is not None else 'all years'}"
-    text = f"{found.row['name']} has {_counted(int(evidence.row['publication_count']), 'distinct DBLP publication')}{interval}."
+    text = f"{found.row['name']} has {_counted(int(evidence.row['publication_count']), 'distinct DBLP publication')}{location}{interval}."
     if kind == 'author':
         text += ' Author names may group homonyms.'
-    return _answer('answered', text, sources=[_source(found)], calculations=[_calculation(evidence)])
+    return _answer('answered', text, sources=sources, calculations=[_calculation(evidence)])
 
 
 def _corpus_count_answer(year_from: int | None, year_to: int | None,
@@ -734,6 +741,17 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             author_match = None
         if author_match:
             name = author_match.group(1).strip().strip('“”\"\'')
+            # The outer match has already removed any trailing year or decade.
+            author_venue = re.fullmatch(r'(.+?)\s+publish\s+in\s+(.+)', name, re.I)
+            if author_venue:
+                authors, error = _resolve('author', author_venue.group(1))
+                if error:
+                    return error
+                venues, error = _resolve('venue', author_venue.group(2))
+                if error:
+                    return error
+                return _paper_count_answer('author', authors[0], year_from, year_to, venues[0])
+
             # "How many papers in VLDB" names a place, and "did VLDB publish" can mean a venue too.
             place = re.sub(r'^(?:(?:are|were)\s+(?:there\s+|published\s+)?)?(?:in|at)\s+', '', name, flags=re.I)
             kind = 'author' if place == name else 'venue'

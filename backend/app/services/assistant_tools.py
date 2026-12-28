@@ -155,7 +155,7 @@ def resolve_entity(kind: EntityKind, exact_name: str) -> list[Evidence]:
 
 def publication_count(kind: EntityKind, entity_id: int,
                       year_from: int | None = None,
-                      year_to: int | None = None) -> Evidence:
+                      year_to: int | None = None, *, venue_id: int | None = None) -> Evidence:
     if year_from is not None and year_to is not None and year_from > year_to:
         raise ValueError('The starting year must not exceed the ending year')
     require_fields('publications', {'publication_id', 'year', 'venue_id'})
@@ -175,6 +175,13 @@ def publication_count(kind: EntityKind, entity_id: int,
     else:
         raise ValueError('Unsupported entity kind')
     filters: dict[str, Any] = {'entity_id': entity_id}
+    if venue_id is not None:
+        if kind != 'author':
+            raise ValueError('Venue filtering requires an author')
+        where_parts.append('p.venue_id=?')
+        params.append(venue_id)
+        filters['venue_id'] = venue_id
+        description += ' and venue ID'
     if year_from is not None:
         where_parts.append('p.year >= ?'); params.append(year_from)
         filters['year_from_inclusive'] = year_from

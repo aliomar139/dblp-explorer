@@ -696,6 +696,28 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(answer['sources'][0]['kind'], 'venue')
         self.assertEqual(answer['calculations'][0]['result']['publication_count'], 4)
 
+    def test_assistant_counts_author_papers_at_one_venue(self):
+        question = 'How many papers did New Researcher publish in New Venue'
+        for suffix, count in [('?', 3), (f' in {self.end}?', 1), (' in 2000?', 0)]:
+            with self.subTest(suffix=suffix):
+                answer = self.ask(question + suffix)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn('New Researcher', answer['answer'])
+                self.assertIn('New Venue', answer['answer'])
+                self.assertEqual([s['href'] for s in answer['sources']], ['/authors/3', '/venues/2'])
+                calc = answer['calculations'][0]
+                self.assertEqual(calc['result']['publication_count'], count)
+                self.assertEqual(calc['filters']['venue_id'], 2)
+
+    def test_assistant_resolves_author_and_venue_separately(self):
+        for author, venue, missing in [('Unknown Person', 'New Venue', 'Unknown Person'),
+                                       ('New Researcher', 'Unknown Venue', 'Unknown Venue')]:
+            answer = self.ask(f'How many papers did {author} publish in {venue}?')
+            self.assertEqual(answer['status'], 'not_found')
+            self.assertIn(f'“{missing}”', answer['answer'])
+        answer = self.ask('How many papers did Same Name publish in New Venue?')
+        self.assertEqual(answer['status'], 'ambiguous')
+
     def test_assistant_counts_papers_in_one_year(self):
         answer = self.ask('How many papers did New Researcher publish in 2020?')
         self.assertEqual(answer['status'], 'answered')
