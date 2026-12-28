@@ -139,6 +139,17 @@ _GENERAL_WORDS = frozenset(
     'publications publish published publishes publishing rank ranked ranking researcher researchers author authors '
     'show tell the their there these top total venue venues volume was were what which who whose with written wrote '
     'year years you'.split())
+_NUMBER_WORDS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
+                 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10}
+# A number word counts only in ranking position, attached to the ranked noun.
+# Elsewhere, as in a venue name ("top authors at Five Journal"), it stays a
+# condition the plain ranking must not silently ignore.
+_RANKING_NUMBER_WORD = re.compile(
+    rf'\b(?:top|rank(?:ing|ed)?|which|show|list|find|give|get|me|the|of)[\s-]+'
+    rf'({"|".join(_NUMBER_WORDS)})\s+(?:most\s+prolific\s+|largest\s+|top\s+)?'
+    r'(?:venues?|journals?|authors?|researchers?)\b'
+    rf'|^\s*({"|".join(_NUMBER_WORDS)})\s+(?:most\s+prolific\s+(?:authors?|researchers?)'
+    r'|top\s+(?:venues?|journals?|authors?|researchers?))\b', re.I)
 
 
 def _has_other_condition(question: str) -> bool:
@@ -146,6 +157,10 @@ def _has_other_condition(question: str) -> bool:
     _, match = parse_year_filter(question)
     if match:
         question = question[:match.start()] + ' ' + question[match.end():]
+    number_word = _RANKING_NUMBER_WORD.search(question)
+    if number_word:
+        start, end = number_word.span(1 if number_word.group(1) else 2)
+        question = question[:start] + ' ' + question[end:]
     return any(word not in _GENERAL_WORDS and not (word.isdigit() and len(word) < 4)
                for word in re.findall(r'\w+', question.lower()))
 
@@ -291,7 +306,13 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
     # Only a count attached to the ranked noun can set the limit, never a year filter.
     match = re.search(r'\b([1-9]\d{0,2})\s+(?:most\s+prolific\s+)?'
                       r'(?:venues?|journals?|authors?|researchers?)\b', question, re.I)
-    requested = int(match.group(1)) if match else 10
+    word_match = _RANKING_NUMBER_WORD.search(question)
+    if match:
+        requested = int(match.group(1))
+    elif word_match:
+        requested = _NUMBER_WORDS[(word_match.group(1) or word_match.group(2)).lower()]
+    else:
+        requested = 10
     limit = min(requested, 10)
     interval = _year_phrase(year_from, year_to)
     if kind == 'author':
