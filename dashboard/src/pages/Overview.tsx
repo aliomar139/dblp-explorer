@@ -109,7 +109,7 @@ function TeamSizes() {
   const state = useResource('overview:team-sizes', api.teamDistribution)
   const order = Object.keys(TEAM_LABELS)
   return (
-    <Section title="Team size" note="Share of all papers">
+    <Section title="Team size" note="Share of papers with a listed author">
       {state.data
         ? <BarList items={[...state.data].sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category)).map(t => ({ label: TEAM_LABELS[t.category] ?? t.category, value: `${t.percentage}%, ${compact(t.count)}`, share: t.percentage }))} />
         : <Loading {...state} />}
