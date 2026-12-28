@@ -499,6 +499,19 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual([s['kind'] for s in answer['sources']], [kind])
         self.assertEqual(self.ask('Papers per year in Atlantis')['status'], 'not_found')
 
+    def test_decades_match_inclusive_year_ranges(self):
+        for question in ('How many papers were published', 'How many papers did New Researcher publish',
+                         'Top venues'):
+            with self.subTest(question=question):
+                answer = self.ask(question + ' in the 2020s?')
+                explicit = self.ask(question + ' from 2020 to 2029?')
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['calculations'], explicit['calculations'])
+                filters = answer['calculations'][0]['filters']
+                self.assertEqual(filters['year_from_inclusive'], 2020)
+                self.assertEqual(filters['year_to_inclusive'], 2029)
+        self.assertNotEqual(self.ask('Top venues in the 2021s')['status'], 'answered')
+
     def test_assistant_ranking_limits_and_years(self):
         for question, limit in (
             ('Top 1 venue', 1), ('Top 5 venues', 5), ('Which 1 venue published the most papers?', 1),

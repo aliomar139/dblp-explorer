@@ -30,6 +30,8 @@ npm run dev
 
 Open http://localhost:5173.
 
+The built-in assistant understands decades. For example, “Top venues in the 1990s” covers 1990 through 1999, inclusive.
+
 The sample has 9,474 real DBLP records: every paper from VLDB, PVLDB, CIDR and SOSP, plus some theses and books. Every page works with it, but its counts are much lower than the real ones. The demo above uses the full database.
 
 ## What you can do
