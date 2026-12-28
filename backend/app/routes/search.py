@@ -4,7 +4,7 @@ from ..schemas.models import SearchResults
 from .authors import search as authors
 from .venues import search as venues
 from ..services.duckdb import query
-from ..services.analytics import search_term
+from ..services.analytics import title_terms
 
 router = APIRouter(tags=['Search'])
 
@@ -15,15 +15,17 @@ def search(q: str = Query(min_length=2, max_length=120), limit: int = Query(6, g
     # Search suggestions only display a handful of paper fields. Avoid the full
     # publication listing path, which also counts every match and enriches each
     # result with author and topic collections.
-    papers = query('''
+    terms = title_terms(q)
+    matches = ' AND '.join(["p.title ILIKE ? ESCAPE '!'"] * len(terms))
+    papers = query(f'''
         SELECT p.publication_id, p.title, p.year, p.type, p.venue_id,
                v.name AS venue_name
         FROM publications p
         LEFT JOIN venues v USING(venue_id)
-        WHERE p.title ILIKE ? ESCAPE '!'
+        WHERE {matches}
         ORDER BY p.year DESC NULLS LAST, p.publication_id
         LIMIT ?
-    ''', (search_term(q), limit))
+    ''', (*terms, limit))
     return dict(
         authors=authors(q, limit),
         venues=venues(q, limit),

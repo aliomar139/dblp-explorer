@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from fastapi import HTTPException
 from .duckdb import query
@@ -5,6 +6,8 @@ from .duckdb import query
 
 # Since 1951 no complete year in DBLP fell below 85% of the year before it.
 COMPLETE_YEAR_SHARE = 0.85
+
+MAX_TITLE_TERMS = 20
 
 
 def activity(rows: list[dict]) -> list[dict]:
@@ -48,7 +51,22 @@ def search_term(q: str) -> str:
     term = q.strip()
     if len(term) < 2:
         raise HTTPException(422, 'Enter at least two non-space characters')
-    return '%' + term.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
+    return contains(term)
+
+
+def contains(text: str) -> str:
+    return '%' + text.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
+
+
+def title_terms(q: str) -> list[str]:
+    """Patterns that a title must all match: one for each word, or for each text in double quotes."""
+    whole = search_term(q)
+    # Phones often type curly quotes.
+    parts = [(quoted or word).strip() for quoted, word in re.findall(r'"([^"]*)"|([^\s"]+)', re.sub('[“”„]', '"', q))]
+    terms = [contains(part) for part in parts if part]
+    if len(terms) > MAX_TITLE_TERMS:
+        raise HTTPException(422, f'Enter at most {MAX_TITLE_TERMS} words, or put them in double quotes')
+    return terms or [whole]
 
 
 def growth_page(kind: str, limit: int, offset: int, sort: str, order: str, minimum_recent: int,

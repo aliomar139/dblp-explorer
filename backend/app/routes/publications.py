@@ -4,7 +4,7 @@ from ..schemas.models import (
     PublicationItem, PublicationDetail, PublicationSearchResponse, PublicationAuthor
 )
 from ..services.duckdb import query
-from ..services.analytics import search_term
+from ..services.analytics import title_terms
 
 router = APIRouter(prefix='/api/publications', tags=['Publications'])
 
@@ -39,8 +39,9 @@ def search_publications(
     params = []
 
     if q and len(q.strip()) >= 2:
-        clauses.append("p.title ILIKE ? ESCAPE '!'")
-        params.append(search_term(q.strip()))
+        terms = title_terms(q)
+        clauses.extend(["p.title ILIKE ? ESCAPE '!'"] * len(terms))
+        params.extend(terms)
 
     if start_year is not None:
         clauses.append("p.year >= ?")

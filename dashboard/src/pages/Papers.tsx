@@ -138,7 +138,7 @@ export default function Papers() {
       </div>
       {!state.data ? <Loading {...state} lines={10} />
         : state.data.total > 0 && offset >= state.data.total ? <PastLastPage onFirstPage={() => change({})} />
-        : !state.data.items.length ? <Empty><p>{reversed ? 'The first year is after the last year.' : 'No paper matches all of these filters. Titles must contain the words exactly as typed.'}</p></Empty>
+        : !state.data.items.length ? <Empty><p>{reversed ? 'The first year is after the last year.' : 'No paper matches all of these filters. Titles must contain every word. Use double quotes, as in "query optimization", for words that belong together.'}</p></Empty>
         : <>
           <RecordList papers={state.data.items} highlight={params.author_id} />
           <Pagination label="papers" total={state.data.total} offset={offset} limit={limit} onChange={(o, l) => { setFilters({ offset: String(o), limit: String(l) }); window.scrollTo(0, 0) }} />

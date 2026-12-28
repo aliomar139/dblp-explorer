@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from datetime import date
 from unittest import TestCase, main
 from unittest.mock import patch
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 import duckdb
 from fastapi.testclient import TestClient
 from backend.app.main import app
@@ -379,6 +379,43 @@ class IntelligenceAPI(TestCase):
         self.assertTrue(results['papers_available'])
         self.assertIn('papers', results)
         self.assertEqual(len(self.get('/api/search?q=Venue&limit=1')['venues']), 1)
+
+    def test_titles_contain_all_words_in_any_order(self):
+        titles = {101: 'Zeta Query Optimization in Large Trees', 102: 'Optimization of a Zeta Query',
+                  103: 'Zeta R Trees', 104: 'Zeta 100% _ Wow!', 105: 'Zeta 1000 Wow'}
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.executemany("INSERT INTO publications VALUES (?, 2020, 1, 'article', ?, NULL)", list(titles.items()))
+
+        for text, expected in (
+            ('query optimization', {101, 102}),
+            ('OPTIMIZATION   query', {101, 102}),
+            ('"query optimization"', {101}),
+            ('"optimization query"', set()),
+            ('“query optimization”', {101}),
+            ('zeta "query optimization"', {101}),
+            ('"query optimization" "large trees"', {101}),
+            ('"query optimization', {101, 102}),
+            ('query optimization"', {101, 102}),
+            ('r zeta trees', {101, 103}),
+            ('zeta "r trees"', {103}),
+            ('zeta 100%', {104}),
+            ('zeta _', {104}),
+            ('zeta wow!', {104}),
+            ('""', set()),
+            (' '.join(['zeta'] * 20), set(titles)),
+        ):
+            with self.subTest(text=text):
+                found = self.get('/api/publications/search?q=' + quote(text))
+                self.assertEqual({p['publication_id'] for p in found['items']}, expected)
+                self.assertEqual(found['total'], len(expected))
+                suggested = self.get('/api/search?limit=20&q=' + quote(text))['papers']
+                self.assertEqual({p['publication_id'] for p in suggested}, expected)
+
+        too_many = quote(' '.join(['zeta'] * 21))
+        for route in ('publications/search', 'search'):
+            response = self.client.get(f'/api/{route}?q={too_many}')
+            self.assertEqual(response.status_code, 422)
+            self.assertIn('at most 20 words', response.json()['detail'])
 
     def test_graph_ids_caps_and_metrics(self):
         g = self.get('/api/collaboration?author_id=1&limit=2')
