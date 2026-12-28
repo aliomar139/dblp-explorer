@@ -438,6 +438,24 @@ class IntelligenceAPI(TestCase):
     def ask(self, question):
         return self.client.post('/api/assistant/query', json={'query': question}).json()
 
+    def test_assistant_tries_accents_only_after_exact_names(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("INSERT INTO authors VALUES (20, 'M. Tamer Özsu'), (21, 'Fatma Özcan'), (22, 'Fatma Ozcan')")
+            db.execute("INSERT INTO venues VALUES (20, 'Café Review'), (21, 'École'), (22, 'Ècole')")
+
+        for typed, stored in [('M. Tamer Ozsu', 'M. Tamer Özsu'), ('Fatma Ozcan', 'Fatma Ozcan'),
+                              ('Fatma Özcan', 'Fatma Özcan'), ('CAFE Review', 'Café Review')]:
+            with self.subTest(name=typed):
+                answer = self.ask(f'How many papers did {typed} publish?')
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertTrue(answer['answer'].startswith(stored + ' has '), answer)
+
+        for question in ('How many papers did Fátma Ozcan publish?', 'How many papers in Ecole?'):
+            answer = self.ask(question)
+            self.assertEqual(answer['status'], 'ambiguous', answer)
+            self.assertEqual(len(answer['sources']), 2)
+        self.assertEqual(self.ask('How many papers did Tamer Ozsu publish?')['status'], 'not_found')
+
     def test_assistant_trend_is_about_the_named_venue_or_author(self):
         everything = self.ask('Papers per year')
         self.assertEqual(everything['status'], 'answered')

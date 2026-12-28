@@ -123,7 +123,7 @@ def _select(sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
 
 
 def resolve_entity(kind: EntityKind, exact_name: str) -> list[Evidence]:
-    """Case-insensitive exact match only; similar names are never substituted."""
+    """Match the whole name, ignoring accents only if the original spelling is absent."""
     if not exact_name.strip() or len(exact_name) > 300:
         return []
     if kind == 'author':
@@ -131,11 +131,21 @@ def resolve_entity(kind: EntityKind, exact_name: str) -> list[Evidence]:
         rows = _select(
             'SELECT author_id, name FROM authors WHERE lower(trim(name)) = lower(trim(?)) '
             'ORDER BY author_id LIMIT 21', (exact_name,))
+        if not rows:
+            rows = _select(
+                'SELECT author_id, name FROM authors '
+                'WHERE lower(strip_accents(trim(name))) = lower(strip_accents(trim(?))) '
+                'ORDER BY author_id LIMIT 21', (exact_name,))
     elif kind == 'venue':
         require_fields('venues', {'venue_id', 'name'})
         rows = _select(
             'SELECT venue_id, name FROM venues WHERE lower(trim(name)) = lower(trim(?)) '
             'ORDER BY venue_id LIMIT 21', (exact_name,))
+        if not rows:
+            rows = _select(
+                'SELECT venue_id, name FROM venues '
+                'WHERE lower(strip_accents(trim(name))) = lower(strip_accents(trim(?))) '
+                'ORDER BY venue_id LIMIT 21', (exact_name,))
     else:
         raise ValueError('Unsupported entity kind')
     if len(rows) > MAX_RESULT_ROWS:

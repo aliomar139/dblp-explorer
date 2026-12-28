@@ -207,8 +207,9 @@ def _resolve(kind: str, name: str) -> tuple[list[tools.Evidence], AssistantQuery
                            calculations=[_zero_match_calculation(kind, name)],
                            code='exact_entity_not_found')
     if len(found) > 1:
+        names = ', '.join(dict.fromkeys(item.row['name'] for item in found[:10]))
         return found, _answer('ambiguous',
-                              f'More than one DBLP {kind} record has the exact name “{name}”. Select the intended record.',
+                              f'Multiple DBLP {kind} records match. Select the intended record from {names}.',
                               sources=[_source(item) for item in found[:10]], code='multiple_exact_name_records')
     return found, None
 
