@@ -48,9 +48,11 @@ function PaperAuthors({ authors }: { authors: PublicationAuthor[] }) {
   const [all, setAll] = useState(false)
   const visible = all ? authors : authors.slice(0, SHOWN_AUTHORS)
   return (
-    <p className="paper-authors">
-      {visible.length ? visible.map((a, i) => <span key={a.author_id}>{i > 0 && ', '}<a href={`/authors/${a.author_id}`}><Name>{a.name}</Name></a></span>) : 'DBLP lists no authors for this record.'}
-      {authors.length > SHOWN_AUTHORS && <> <button type="button" className="plain more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${authors.length}`}</button></>}
-    </p>
+    <div>
+      <p className="paper-authors">
+        {visible.length ? visible.map((a, i) => <span key={a.author_id}>{i > 0 && ', '}<a href={`/authors/${a.author_id}`}><Name>{a.name}</Name></a></span>) : 'DBLP lists no authors for this record.'}
+      </p>
+      {authors.length > SHOWN_AUTHORS && <button type="button" className="plain more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${authors.length}`}</button>}
+    </div>
   )
 }
