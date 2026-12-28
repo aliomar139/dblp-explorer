@@ -113,6 +113,12 @@ Thank you to everyone who contributed to this version.
 - The search on the Overview page finds topics. In the search dialog, the other results still appear if the topics cannot be loaded (#233).
 - Screen readers announce the number of search results, or that nothing was found (#234).
 - The assistant understands "Papers shared by A and B" and "Shared papers of A and B" (#236).
+- The people in a network, the venues found by a search and the venues by growth can be exported as CSV (#96).
+- The assistant answers how many researchers and venues there are (#239).
+- Pages print with dark text on white in every theme (#240).
+- The assistant writes open year ranges in words, such as "from 2010 onward" (#241).
+- The assistant lists the newest papers of a researcher (#242).
+- The assistant counts the papers two researchers share in certain years (#243).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
