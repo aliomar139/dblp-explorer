@@ -256,9 +256,7 @@ def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None,
         location = f" in {venue.row['name']}"
     evidence = tools.publication_count(kind, int(found.row[f'{kind}_id']), year_from, year_to,
                                        venue_id=int(venue.row['venue_id']) if venue else None)
-    interval = ''
-    if year_from is not None or year_to is not None:
-        interval = f" in {year_from}" if year_from == year_to else f" in {year_from if year_from is not None else 'all years'}–{year_to if year_to is not None else 'all years'}"
+    interval = _year_phrase(year_from, year_to)
     text = f"{found.row['name']} has {_counted(int(evidence.row['publication_count']), 'distinct DBLP publication')}{location}{interval}"
     text = text.removesuffix('.') + '.'
     if kind == 'author':
