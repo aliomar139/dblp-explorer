@@ -224,7 +224,36 @@ def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None,
     return _answer('answered', text, sources=[_source(found)], calculations=[_calculation(evidence)])
 
 
-def _execute_interpreted_plan(plan: dict) -> AssistantQueryResponse | None:
+def _ranking_answer(kind: str, question: str, year_from: int | None,
+                    year_to: int | None) -> AssistantQueryResponse:
+    # Only a count attached to the ranked noun can set the limit, never a year filter.
+    match = re.search(r'\b([1-9]\d{0,2})\s+(?:most\s+prolific\s+)?'
+                      r'(?:venues?|journals?|authors?|researchers?)\b', question, re.I)
+    requested = int(match.group(1)) if match else 10
+    limit = min(requested, 10)
+    if kind == 'author':
+        evidence = tools.author_ranking(limit, year_from, year_to)
+        label = 'Authors ranked by verified DBLP publication count (name identity may be ambiguous)'
+        unit = 'distinct publication'
+    else:
+        evidence = tools.venue_ranking(limit, year_from, year_to)
+        label = 'Top venues by verified DBLP publication count'
+        unit = 'publication'
+    rows = evidence.row[kind + 's']
+    if not rows:
+        return _answer('insufficient_evidence', f'No {kind} ranking is available for those filters.', code='empty_result')
+    if requested > limit:
+        label += f' (showing at most {limit})'
+    lines = [label + ':']
+    for i, row in enumerate(rows, 1):
+        count = int(row['publication_count'])
+        lines.append(f"{i}. {row['name']} — {count:,} {unit}{'' if count == 1 else 's'}")
+    return _answer('answered', '\n'.join(lines),
+                   sources=[_source(tools.Evidence(kind, row)) for row in rows],
+                   calculations=[_calculation(evidence)])
+
+
+def _execute_interpreted_plan(plan: dict, question: str = '') -> AssistantQueryResponse | None:
     """Run only a validated local intent through existing bounded DBLP tools."""
     intent, slots = plan['intent'], plan['slots']
     year_from, year_to = slots.get('year_from'), slots.get('year_to')
@@ -253,19 +282,8 @@ def _execute_interpreted_plan(plan: dict) -> AssistantQueryResponse | None:
                        f"The active DBLP dataset contains {int(evidence.row['publication_count']):,} publication records across stored publication types.",
                        calculations=[_calculation(evidence)])
     if intent in {'author_ranking', 'venue_ranking'}:
-        if intent == 'author_ranking':
-            evidence = tools.author_ranking(10, year_from, year_to)
-            rows, label, kind = evidence.row['authors'], 'Authors ranked by verified DBLP publication count (name identity may be ambiguous):', 'author'
-            lines = [f"{i}. {row['name']} — {int(row['publication_count']):,} distinct publications" for i, row in enumerate(rows, 1)]
-        else:
-            evidence = tools.venue_ranking(10, year_from, year_to)
-            rows, label, kind = evidence.row['venues'], 'Top venues by verified DBLP publication count:', 'venue'
-            lines = [f"{i}. {row['name']} — {int(row['publication_count']):,} publications" for i, row in enumerate(rows, 1)]
-        if not rows:
-            return _answer('insufficient_evidence', 'No ranking is available for those filters.', code='empty_result')
-        return _answer('answered', label + '\n' + '\n'.join(lines),
-                       sources=[_source(tools.Evidence(kind, row)) for row in rows],
-                       calculations=[_calculation(evidence)])
+        kind = 'author' if intent == 'author_ranking' else 'venue'
+        return _ranking_answer(kind, question, year_from, year_to)
     if intent == 'publication_trend':
         evidence = tools.publication_trend(year_from, year_to)
         rows = evidence.row['years']
@@ -452,26 +470,10 @@ def _execute_query_uncached(req: AssistantQueryRequest):
     try:
         general = not _has_other_condition(q)
         if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most)\b.*\b(?:venues?|journals?)\b|\b(?:venues?|journals?)\b.*\bmost\s+(?:papers|publications)', lower):
-            evidence = tools.venue_ranking(10, year_from, year_to)
-            rows = evidence.row['venues']
-            if not rows:
-                return _answer('insufficient_evidence', 'No venue ranking is available for those filters.', code='empty_result')
-            lines = [f"{i}. {row['name']} — {int(row['publication_count']):,} publications"
-                     for i, row in enumerate(rows, 1)]
-            return _answer('answered', 'Top venues by verified DBLP publication count:\n' + '\n'.join(lines),
-                           sources=[_source(tools.Evidence('venue', row)) for row in rows],
-                           calculations=[_calculation(evidence)])
+            return _ranking_answer('venue', q, year_from, year_to)
 
         if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most prolific)\b.*\b(?:authors?|researchers?)\b|\b(?:(?:authors?|researchers?)\b.*|who\s+(?:has|have)\s+(?:the\s+)?)\bmost\s+(?:papers|publications)', lower):
-            evidence = tools.author_ranking(10, year_from, year_to)
-            rows = evidence.row['authors']
-            if not rows:
-                return _answer('insufficient_evidence', 'No author ranking is available for those filters.', code='empty_result')
-            lines = [f"{i}. {row['name']} — {int(row['publication_count']):,} distinct publications"
-                     for i, row in enumerate(rows, 1)]
-            return _answer('answered', 'Authors ranked by verified DBLP publication count (name identity may be ambiguous):\n' + '\n'.join(lines),
-                           sources=[_source(tools.Evidence('author', row)) for row in rows],
-                           calculations=[_calculation(evidence)])
+            return _ranking_answer('author', q, year_from, year_to)
 
         if re.search(r'\b(?:publication|publishing|paper)\s+trend|\bpublications?\s+per\s+year|\bpapers?\s+per\s+year', lower):
             subject = None
@@ -744,7 +746,7 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 if year_filter:
                     plan['slots']['year_from'] = year_filter.get('year_from')
                     plan['slots']['year_to'] = year_filter.get('year_to')
-                interpreted = _execute_interpreted_plan(plan)
+                interpreted = _execute_interpreted_plan(plan, q)
                 if interpreted is not None:
                     return interpreted
         except Exception as exc:

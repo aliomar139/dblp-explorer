@@ -450,6 +450,24 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual([s['kind'] for s in answer['sources']], [kind])
         self.assertEqual(self.ask('Papers per year in Atlantis')['status'], 'not_found')
 
+    def test_assistant_ranking_limits_and_years(self):
+        for question, limit in (
+            ('Top 1 venue', 1), ('Top 5 venues', 5), ('Which 1 venue published the most papers?', 1),
+            ('Top 3 researchers', 3), ('Top venues in 2000', 10), ('Top 5 venues in 2000', 5),
+            ('Which 3 venues published the most papers?', 3), ('Top 20 researchers', 10),
+        ):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                filters = answer['calculations'][0]['filters']
+                self.assertEqual(filters['limit'], limit)
+                self.assertLessEqual(len(answer['sources']), limit)
+                self.assertEqual('at most 10' in answer['answer'], question == 'Top 20 researchers')
+                if '2000' in question:
+                    self.assertEqual(filters['year_from_inclusive'], 2000)
+                    self.assertIn('1 publication', answer['answer'])
+                    self.assertNotIn('1 publications', answer['answer'])
+
     def test_assistant_does_not_drop_a_condition_from_a_ranking(self):
         for question in ('Top authors', 'Which authors have the most papers?', 'Top 10 venues by publications', 'Which venues have the most papers?',
                          'Please show me the top researchers from 2015 to 2017'):
