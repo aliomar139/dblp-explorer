@@ -215,19 +215,47 @@ def _resolve(kind: str, name: str) -> tuple[list[tools.Evidence], AssistantQuery
     return found, None
 
 
+def _comparison_kind(names: list[str]) -> tuple[str | None, AssistantQueryResponse | None]:
+    """Find what two names have in common when the question does not say “authors” or “venues”."""
+    first, second = ([kind for kind in ('author', 'venue') if tools.resolve_entity(kind, name)] for name in names)
+    if not first and not second:
+        return None, None
+    if not first or not second:
+        known, missing = (first, names[1]) if first else (second, names[0])
+        return None, _resolve(known[0], missing)[1]
+    shared = [kind for kind in first if kind in second]
+    if len(shared) == 1:
+        return shared[0], None
+    if shared:
+        return None, _answer('ambiguous',
+                             'Both names exist as authors and as venues. Please add the word, as in '
+                             f'“Compare authors {names[0]} and {names[1]}” or “Compare venues {names[0]} and {names[1]}”.',
+                             code='comparison_kind_required')
+    return None, _answer('outside_scope',
+                         'One of these names is an author and the other is a venue. Only two authors or two venues can be compared.',
+                         code='comparison_kinds_differ')
+
+
 def _counted(count: int, noun: str) -> str:
     return f"{count:,} {noun}{'' if count == 1 else 's'}"
 
 
-def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None, year_to: int | None) -> AssistantQueryResponse:
-    evidence = tools.publication_count(kind, int(found.row[f'{kind}_id']), year_from, year_to)
+def _paper_count_answer(kind: str, found: tools.Evidence, year_from: int | None,
+                        year_to: int | None, venue: tools.Evidence | None = None) -> AssistantQueryResponse:
+    sources = [_source(found)]
+    location = ''
+    if venue is not None:
+        sources.append(_source(venue))
+        location = f" in {venue.row['name']}"
+    evidence = tools.publication_count(kind, int(found.row[f'{kind}_id']), year_from, year_to,
+                                       venue_id=int(venue.row['venue_id']) if venue else None)
     interval = ''
     if year_from is not None or year_to is not None:
         interval = f" in {year_from}" if year_from == year_to else f" in {year_from if year_from is not None else 'all years'}–{year_to if year_to is not None else 'all years'}"
-    text = f"{found.row['name']} has {_counted(int(evidence.row['publication_count']), 'distinct DBLP publication')}{interval}."
+    text = f"{found.row['name']} has {_counted(int(evidence.row['publication_count']), 'distinct DBLP publication')}{location}{interval}."
     if kind == 'author':
         text += ' Author names may group homonyms.'
-    return _answer('answered', text, sources=[_source(found)], calculations=[_calculation(evidence)])
+    return _answer('answered', text, sources=sources, calculations=[_calculation(evidence)])
 
 
 def _corpus_count_answer(year_from: int | None, year_to: int | None,
@@ -277,11 +305,16 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
                    calculations=[_calculation(evidence)])
 
 
-def _collaborator_answer(name: str) -> AssistantQueryResponse:
+def _collaborator_answer(name: str, *, count_only: bool = False) -> AssistantQueryResponse:
     found, error = _resolve('author', name)
     if error:
         return error
     author = found[0]
+    if count_only:
+        evidence = tools.coauthor_count(int(author.row['author_id']))
+        count = _counted(int(evidence.row['coauthor_count']), 'distinct coauthor')
+        return _answer('answered', f"{author.row['name']} has {count} in DBLP. Author names may group homonyms.",
+                       sources=[_source(author)], calculations=[_calculation(evidence)])
     evidence = tools.author_collaborators(int(author.row['author_id']))
     rows = evidence.row['collaborators']
     if not rows:
@@ -659,9 +692,15 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             return _answer('answered', text, sources=source_rows,
                            calculations=[_calculation(evidence)])
 
+        count_match = re.fullmatch(
+            r'\s*how\s+many\s+(?:co-?authors|collaborators)\s+does\s+(.+?)\s+have[?!.]*\s*', q, re.I)
+        if count_match:
+            name = count_match.group(1).strip().strip('“”"\'')
+            return _collaborator_answer(name, count_only=True)
+
         collaborator_match = re.search(
             r'^\s*(?:who\s+(?:has\s+)?(?:coauthored|collaborated|worked)\s+with\s+|'
-            r'who\s+are\s+(?:the\s+)?(?:coauthors|collaborators)\s+of\s+|'
+            r'(?:(?:who\s+are|show(?:\s+me)?|list)\s+(?:the\s+)?)?'
             r'(?:coauthors|collaborators)\s+of\s+)(.+?)[?!.]*\s*$', q, re.I)
         if not collaborator_match:
             collaborator_match = re.search(r'^\s*who\s+did\s+(.+?)\s+write\s+with[?!.]*\s*$', q, re.I)
@@ -669,10 +708,17 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             name = collaborator_match.group(1).strip().strip('“”"\'')
             return _collaborator_answer(name)
 
-        compare_match = re.search(r'^\s*compare\s+(authors?|venues?)\s+(.+?)\s+(?:vs\.?|and)\s+(.+?)(?:\s+from\s+(19\d{2}|20\d{2})\s+(?:to|through)\s+(19\d{2}|20\d{2}))?[?!.]*\s*$', q, re.I)
+        compare_match = re.search(r'^\s*compare\s+(?:(authors?|researchers?|venues?)\s+)?(.+?)\s+(?:vs\.?|and)\s+(.+?)(?:\s+from\s+(19\d{2}|20\d{2})\s+(?:to|through)\s+(19\d{2}|20\d{2}))?[?!.]*\s*$', q, re.I)
+        kind = None
         if compare_match:
-            kind = 'author' if compare_match.group(1).lower().startswith('author') else 'venue'
             names = [part.strip().strip('“”\"\'') for part in (compare_match.group(2), compare_match.group(3))]
+            if compare_match.group(1):
+                kind = 'venue' if compare_match.group(1).lower().startswith('venue') else 'author'
+            else:
+                kind, error = _comparison_kind(names)
+                if error:
+                    return error
+        if kind:
             if compare_match.group(4):
                 year_from, year_to = int(compare_match.group(4)), int(compare_match.group(5))
             entities = []
@@ -734,6 +780,17 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             author_match = None
         if author_match:
             name = author_match.group(1).strip().strip('“”\"\'')
+            # The outer match has already removed any trailing year or decade.
+            author_venue = re.fullmatch(r'(.+?)\s+publish\s+in\s+(.+)', name, re.I)
+            if author_venue:
+                authors, error = _resolve('author', author_venue.group(1))
+                if error:
+                    return error
+                venues, error = _resolve('venue', author_venue.group(2))
+                if error:
+                    return error
+                return _paper_count_answer('author', authors[0], year_from, year_to, venues[0])
+
             # "How many papers in VLDB" names a place, and "did VLDB publish" can mean a venue too.
             place = re.sub(r'^(?:(?:are|were)\s+(?:there\s+|published\s+)?)?(?:in|at)\s+', '', name, flags=re.I)
             kind = 'author' if place == name else 'venue'

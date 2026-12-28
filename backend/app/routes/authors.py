@@ -84,7 +84,9 @@ def catalog(
 
     where = ' AND '.join(clauses)
     direction = 'ASC' if order == 'asc' else 'DESC'
-    sort_column = {'name': 'a.name', 'papers': 'a.publication_count'}[sort_by]
+    # Fold accents and case for browsing, then preserve deterministic ties across pages.
+    sort_order = (f'strip_accents(lower(a.name)) {direction} NULLS LAST, a.name {direction} NULLS LAST'
+                  if sort_by == 'name' else f'a.publication_count {direction} NULLS LAST')
 
     total = query(f'''
         SELECT COUNT(*) AS total
@@ -104,7 +106,7 @@ def catalog(
         FROM author_stats a
         LEFT JOIN author_momentum m USING(author_id)
         WHERE {where}
-        ORDER BY {sort_column} {direction} NULLS LAST, a.author_id
+        ORDER BY {sort_order}, a.author_id
         LIMIT ? OFFSET ?
     ''', tuple(params) + (limit, offset))
 

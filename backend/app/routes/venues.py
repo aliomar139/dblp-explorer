@@ -2,7 +2,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Path, Query
 from ..schemas.models import Venue, VenueProfile, GrowthPage, VenueHeatmapPoint
 from ..services.duckdb import query
-from ..services.analytics import activity, growth_page, search_term
+from ..services.analytics import activity, growth_page, title_terms
 
 router = APIRouter(prefix='/api/venues', tags=['Venues'])
 
@@ -16,7 +16,12 @@ def top(limit: int = Query(20, ge=1, le=100), sort: Literal['papers', 'name'] = 
 
 @router.get('/search', response_model=list[Venue])
 def search(q: str = Query(min_length=2, max_length=120), limit: int = Query(20, ge=1, le=50)):
-    return query("SELECT v.venue_id, v.name, s.publication_count AS papers FROM venues v JOIN venue_stats s USING(name) WHERE strip_accents(v.name) ILIKE strip_accents(?) ESCAPE '!' ORDER BY papers DESC, v.venue_id LIMIT ?", (search_term(q), limit))
+    terms = title_terms(q)
+    matches = ' AND '.join(["strip_accents(v.name) ILIKE strip_accents(?) ESCAPE '!'"] * len(terms))
+    return query(f"""SELECT v.venue_id, v.name, s.publication_count AS papers
+        FROM venues v JOIN venue_stats s USING(name)
+        WHERE {matches}
+        ORDER BY papers DESC, v.venue_id LIMIT ?""", (*terms, limit))
 
 
 @router.get('/growth', response_model=GrowthPage)

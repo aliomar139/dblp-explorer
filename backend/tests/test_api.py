@@ -167,6 +167,24 @@ class IntelligenceAPI(TestCase):
                         result = result['authors']
                     self.assertEqual([r['name'] for r in result], ['New Researcher'])
 
+    def test_venue_search_matches_all_words_and_keeps_quoted_phrases(self):
+        name = 'Encyclopedia of Algorithms'
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute('INSERT INTO venues VALUES (20, ?)', [name])
+            db.execute('INSERT INTO venue_stats VALUES (?, 1)', [name])
+
+        for term, expected in (
+            ('algorithms encyclopedia', [name]),
+            ('encyclopedia algorithms', [name]),
+            ('algorithms "Encyclopédia of"', [name]),
+            ('"encyclopedia algorithms"', []),
+            ('encyclopedia missing', []),
+        ):
+            with self.subTest(term=term):
+                rows = self.get('/api/venues/search?q=' + quote(term))
+                self.assertEqual([r['name'] for r in rows], expected)
+        self.assertEqual(self.client.get('/api/venues/search?q=e').status_code, 422)
+
     def test_accent_insensitive_name_searches(self):
         # Exact spellings have fewer papers than the prefix and substring matches.
         rows = [(20, 'Éva Côté', 1), (21, 'Eva Cote', 2),
@@ -230,6 +248,44 @@ class IntelligenceAPI(TestCase):
             self.assertEqual([r['venue_id'] for r in unified['venues']], expected_all)
             self.assertEqual([r['title'] for r in unified['papers']], ['Éva Côté article'])
             self.assertEqual([r['publication_id'] for r in search('search', 'Éva Côté')['papers']], [100])
+
+    def test_researcher_catalog_sorts_names_without_accents_or_case(self):
+        # Duplicate spellings are inserted in reverse ID order to check the tie-breaker.
+        rows = [(33, 'Öz Catalog', 4), (30, 'Öz Catalog', 4),
+                (31, 'Oz Catalog', 4), (32, 'oz catalog', 2),
+                (34, 'Paul Catalog', 7), (35, 'Ümit Catalog', 3),
+                (36, 'Uma Catalog', 5), (37, 'Zed Catalog', 1)]
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.executemany('INSERT INTO author_stats VALUES (?, ?, ?)', rows)
+
+        for order, expected in (
+            ('asc', [3, 31, 32, 30, 33, 34, 1, 2, 4, 36, 35, 37]),
+            ('desc', [37, 35, 36, 4, 1, 2, 34, 30, 33, 32, 31, 3]),
+        ):
+            with self.subTest(sort='name', order=order):
+                url = f'/api/authors/catalog?sort_by=name&order={order}'
+                full = self.get(url)
+                self.assertEqual(full['total'], len(expected))
+                self.assertEqual([r['author_id'] for r in full['items']], expected)
+                names = {r['author_id']: r['name'] for r in full['items']}
+                self.assertEqual({i: names[i] for i, _, _ in rows}, {i: n for i, n, _ in rows})
+
+                paged = []
+                for offset in range(0, len(expected), 3):
+                    page = self.get(url + f'&limit=3&offset={offset}')
+                    self.assertEqual(page['total'], len(expected))
+                    paged.extend(r['author_id'] for r in page['items'])
+                self.assertEqual(paged, expected)
+                self.assertEqual(self.get(url + f'&offset={len(expected)}')['items'], [])
+
+        for order, expected in (
+            ('asc', [37, 32, 35, 30, 31, 33, 36, 34]),
+            ('desc', [34, 36, 30, 31, 33, 35, 32, 37]),
+        ):
+            with self.subTest(sort='papers', order=order):
+                page = self.get(f'/api/authors/catalog?q=Catalog&sort_by=papers&order={order}')
+                self.assertEqual(page['total'], len(expected))
+                self.assertEqual([r['author_id'] for r in page['items']], expected)
 
     def test_researcher_catalog_filters_by_most_frequent_topic(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
@@ -615,12 +671,40 @@ class IntelligenceAPI(TestCase):
                          'Who has worked with New Researcher?',
                          'Who did New Researcher write with?',
                          'Who has coauthored with New Researcher?',
+                         'Who are the coauthors of New Researcher?',
+                         'Show the coauthors of New Researcher',
+                         'Show collaborators of New Researcher',
+                         'Show me coauthors of New Researcher',
+                         'Show me the collaborators of New Researcher',
+                         'List the coauthors of New Researcher',
+                         'List collaborators of New Researcher',
                          'Collaborators of New Researcher'):
             with self.subTest(question=question):
                 answer = self.ask(question)
                 self.assertEqual(answer['answer'], expected['answer'])
                 self.assertEqual(answer['sources'], expected['sources'])
                 self.assertEqual(answer['calculations'], expected['calculations'])
+
+    def test_assistant_counts_distinct_coauthors_beyond_ranking_limit(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            # Author 1 already shares paper 4 with author 3. Add a second shared
+            # paper and eleven new coauthors, including two with the same name.
+            db.execute('INSERT INTO publication_authors VALUES (5, 1)')
+            db.executemany('INSERT INTO authors VALUES (?, ?)',
+                           [(i, 'Guest' if i < 12 else f'Guest {i}') for i in range(10, 21)])
+            db.executemany('INSERT INTO publication_authors VALUES (5, ?)', [(i,) for i in range(10, 21)])
+        for term in ('coauthors', 'collaborators'):
+            answer = self.ask(f'How many {term} does New Researcher have?')
+            self.assertEqual(answer['status'], 'answered', answer)
+            self.assertIn('12 distinct coauthors', answer['answer'])
+            self.assertEqual(answer['sources'][0]['href'], '/authors/3')
+            self.assertEqual(answer['calculations'][0]['result']['coauthor_count'], 12)
+
+    def test_assistant_coauthor_count_requires_one_author(self):
+        solo = self.ask('How many coauthors does Solo Researcher have?')
+        self.assertIn('0 distinct coauthors', solo['answer'])
+        for name, status in [('Unknown Person', 'not_found'), ('Same Name', 'ambiguous')]:
+            self.assertEqual(self.ask(f'How many coauthors does {name} have?')['status'], status)
 
     def test_assistant_formats_each_collaborator_count(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
@@ -678,6 +762,52 @@ class IntelligenceAPI(TestCase):
                 interpreted = _execute_interpreted_plan({'intent': 'coauthor_pair', 'slots': pair})
                 self.assertIn(sentence, interpreted.answer)
 
+    def test_assistant_compares_names_without_their_kind(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE authors SET name='Example Author 0001' WHERE author_id=1")
+            # A name of both kinds is clear when the other name has only one.
+            db.execute("INSERT INTO authors VALUES (20, 'Test Journal')")
+
+        for kind, names, ids in (('venues', 'New Venue and Test Journal', [2, 1]),
+                                 ('venues', 'New Venue vs. Test Journal from 2000 to 2001', [2, 1]),
+                                 ('authors', 'New Researcher and Example Author 0001', [3, 1]),
+                                 ('researchers', 'New Researcher vs Example Author 0001?', [3, 1])):
+            with self.subTest(names=names):
+                expected = self.ask(f"Compare {'authors' if kind == 'researchers' else kind} {names}")
+                self.assertEqual(expected['status'], 'answered', expected)
+                self.assertEqual(expected['calculations'][0]['filters']['entity_ids'], ids)
+                for question in (f'Compare {names}', f'Compare {kind} {names}'):
+                    answer = self.ask(question)
+                    for field in ('status', 'answer', 'sources', 'calculations'):
+                        self.assertEqual(answer[field], expected[field], question)
+
+    def test_assistant_names_the_missing_side_of_a_comparison(self):
+        for known in ('New Venue', 'New Researcher'):
+            for names in (f'{known} and Nobody Known', f'Nobody Known and {known}'):
+                with self.subTest(names=names):
+                    answer = self.ask(f'Compare {names}')
+                    self.assertEqual(answer['status'], 'not_found', answer)
+                    self.assertIn('“Nobody Known”', answer['answer'])
+                    self.assertNotIn(known, answer['answer'])
+                    self.assertEqual(answer['calculations'][0]['filters']['exact_value'], 'Nobody Known')
+
+    def test_assistant_does_not_guess_what_to_compare(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("INSERT INTO venues VALUES (20, 'New Researcher'), (21, 'Solo Researcher')")
+
+        names = 'New Researcher and Solo Researcher'
+        answer = self.ask(f'Compare {names}')
+        self.assertEqual(answer['status'], 'ambiguous', answer)
+        for kind, ids in (('authors', [3, 4]), ('venues', [20, 21])):
+            self.assertIn(f'“Compare {kind} {names}”', answer['answer'])
+            chosen = self.ask(f'Compare {kind} {names}')
+            self.assertEqual(chosen['status'], 'answered', chosen)
+            self.assertEqual(chosen['calculations'][0]['filters']['entity_ids'], ids)
+
+        mixed = self.ask('Compare New Venue and 100% Literal')
+        self.assertEqual(mixed['status'], 'outside_scope')
+        self.assertIn('One of these names is an author and the other is a venue', mixed['answer'])
+
     def test_assistant_identifies_only_the_missing_coauthor(self):
         for question in ('How many papers did Nobody Known and New Researcher write together?',
                          'How many publications did New Researcher and Nobody Known coauthor?'):
@@ -695,6 +825,28 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(answer['status'], 'answered', answer)
         self.assertEqual(answer['sources'][0]['kind'], 'venue')
         self.assertEqual(answer['calculations'][0]['result']['publication_count'], 4)
+
+    def test_assistant_counts_author_papers_at_one_venue(self):
+        question = 'How many papers did New Researcher publish in New Venue'
+        for suffix, count in [('?', 3), (f' in {self.end}?', 1), (' in 2000?', 0)]:
+            with self.subTest(suffix=suffix):
+                answer = self.ask(question + suffix)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn('New Researcher', answer['answer'])
+                self.assertIn('New Venue', answer['answer'])
+                self.assertEqual([s['href'] for s in answer['sources']], ['/authors/3', '/venues/2'])
+                calc = answer['calculations'][0]
+                self.assertEqual(calc['result']['publication_count'], count)
+                self.assertEqual(calc['filters']['venue_id'], 2)
+
+    def test_assistant_resolves_author_and_venue_separately(self):
+        for author, venue, missing in [('Unknown Person', 'New Venue', 'Unknown Person'),
+                                       ('New Researcher', 'Unknown Venue', 'Unknown Venue')]:
+            answer = self.ask(f'How many papers did {author} publish in {venue}?')
+            self.assertEqual(answer['status'], 'not_found')
+            self.assertIn(f'“{missing}”', answer['answer'])
+        answer = self.ask('How many papers did Same Name publish in New Venue?')
+        self.assertEqual(answer['status'], 'ambiguous')
 
     def test_assistant_counts_papers_in_one_year(self):
         answer = self.ask('How many papers did New Researcher publish in 2020?')

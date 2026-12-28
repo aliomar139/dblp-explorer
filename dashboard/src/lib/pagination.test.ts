@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { readPagination } from './pagination'
+import { readPagination, visiblePage } from './pagination'
 
 test('keeps supported page sizes and valid offsets', () => {
   for (const limit of [10, 20, 50, 100]) {
@@ -21,4 +21,15 @@ test('the researcher offset cap is inclusive and does not apply to papers', () =
   expect(readPagination(filters, 10_000_000).offset).toBe(0)
   expect(readPagination({ ...filters, offset: '10000000' }, 10_000_000).offset).toBe(10_000_000)
   expect(readPagination(filters).offset).toBe(99_999_999)
+})
+
+test('the last page stays only while another page of the same search loads', () => {
+  const first = { items: ['A'], total: 2 }, second = { items: ['B'], total: 2 }, empty = { items: [], total: 0 }
+  const last = { search: 'vldb', page: first }
+  expect(visiblePage('vldb', {}, last)).toBe(first)
+  expect(visiblePage('vldb', { data: second }, last)).toBe(second)
+  expect(visiblePage('sosp', {}, last)).toBeUndefined()
+  expect(visiblePage('vldb', { error: 'Failed to fetch' }, last)).toBeUndefined()
+  expect(visiblePage('vldb', {}, { search: 'vldb', page: empty })).toBeUndefined()
+  expect(visiblePage('vldb', {})).toBeUndefined()
 })

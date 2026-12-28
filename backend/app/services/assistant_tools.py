@@ -155,7 +155,7 @@ def resolve_entity(kind: EntityKind, exact_name: str) -> list[Evidence]:
 
 def publication_count(kind: EntityKind, entity_id: int,
                       year_from: int | None = None,
-                      year_to: int | None = None) -> Evidence:
+                      year_to: int | None = None, *, venue_id: int | None = None) -> Evidence:
     if year_from is not None and year_to is not None and year_from > year_to:
         raise ValueError('The starting year must not exceed the ending year')
     require_fields('publications', {'publication_id', 'year', 'venue_id'})
@@ -175,6 +175,13 @@ def publication_count(kind: EntityKind, entity_id: int,
     else:
         raise ValueError('Unsupported entity kind')
     filters: dict[str, Any] = {'entity_id': entity_id}
+    if venue_id is not None:
+        if kind != 'author':
+            raise ValueError('Venue filtering requires an author')
+        where_parts.append('p.venue_id=?')
+        params.append(venue_id)
+        filters['venue_id'] = venue_id
+        description += ' and venue ID'
     if year_from is not None:
         where_parts.append('p.year >= ?'); params.append(year_from)
         filters['year_from_inclusive'] = year_from
@@ -358,6 +365,20 @@ def shared_publications(author_a: int, author_b: int, limit: int = 10) -> Eviden
                     'Distinct publication records shared by the two matched author IDs',
                     {'author_ids': [author_a, author_b], 'limit': limit,
                      'qualification': AUTHOR_IDENTITY_NOTE})
+
+
+def coauthor_count(author_id: int) -> Evidence:
+    """Count each other author once across all papers shared with this author."""
+    require_fields('publication_authors', {'publication_id', 'author_id'})
+    row = _select(
+        'SELECT count(DISTINCT pb.author_id) AS coauthor_count '
+        'FROM publication_authors pa '
+        'JOIN publication_authors pb ON pb.publication_id=pa.publication_id '
+        'WHERE pa.author_id=? AND pb.author_id<>pa.author_id',
+        (author_id,))[0]
+    return Evidence('calculation', row,
+                    'Distinct author IDs sharing a publication with the resolved author, excluding that author',
+                    {'author_id': author_id, 'qualification': AUTHOR_IDENTITY_NOTE})
 
 
 def author_collaborators(author_id: int, limit: int = 10) -> Evidence:

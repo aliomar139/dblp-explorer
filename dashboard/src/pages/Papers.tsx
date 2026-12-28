@@ -8,6 +8,7 @@ import { SearchBar } from '../components/SearchBar'
 import { YearField } from '../components/YearField'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
+import { useVisiblePage } from '../hooks/useVisiblePage'
 import { useCorpus } from '../lib/corpus'
 import { nameFilter, yearValue } from '../lib/filterValues'
 import { compact, count } from '../lib/format'
@@ -68,7 +69,7 @@ export default function Papers() {
   const { limit, offset } = readPagination(filters)
   const order = filters.sort_order === 'asc' ? 'asc' : 'desc'
   const sort = `${filters.sort_by === 'title' ? 'title' : 'year'}-${order}`
-  const params = {
+  const search = {
     q: nameFilter(q).query,
     author_id: Number(filters.author_id) || undefined,
     venue_id: Number(filters.venue_id) || undefined,
@@ -76,12 +77,13 @@ export default function Papers() {
     topic_id: Number(filters.topic_id) || undefined,
     start_year: yearValue(startYear) ? Number(startYear) : undefined,
     end_year: yearValue(endYear) ? Number(endYear) : undefined,
-    sort_by: filters.sort_by === 'title' ? 'title' : 'year', sort_order: order as 'asc' | 'desc', limit, offset,
   }
+  const params = { ...search, sort_by: filters.sort_by === 'title' ? 'title' : 'year', sort_order: order as 'asc' | 'desc', limit, offset }
   const reversed = Boolean(params.start_year && params.end_year && params.start_year > params.end_year)
   const state = useResource(`papers:${JSON.stringify(params)}`, async s =>
     reversed ? null : api.publicationsSearch(params, s)
   )
+  const page = useVisiblePage(JSON.stringify(search), state)
   // Keep the names visible while the next page of papers loads.
   const [lastPage, setLastPage] = useState<PublicationItem[]>([])
   useEffect(() => { if (state.data) setLastPage(state.data.items) }, [state.data])
@@ -142,13 +144,13 @@ export default function Papers() {
         {filtered && <button type="button" className="plain" onClick={() => change({ q: '', author: '', author_id: '', venue: '', venue_id: '', record_group: '', topic_id: '', start_year: '', end_year: '' })}>Clear filters</button>}
       </div>
       {reversed ? <Empty><p>The first year is after the last year.</p></Empty>
-        : !state.data ? <Loading {...state} lines={10} />
-        : state.data.total > 0 && offset >= state.data.total ? <PastLastPage onFirstPage={() => change({})} />
-        : !state.data.items.length ? <Empty><p>No paper matches all of these filters. Titles must contain every word. Use double quotes, as in "query optimization", for words that belong together.</p></Empty>
-        : <>
-          <RecordList papers={state.data.items} highlight={params.author_id} />
-          <Pagination label="papers" total={state.data.total} offset={offset} limit={limit} onChange={(o, l) => { setFilters({ offset: String(o), limit: String(l) }); window.scrollTo(0, 0) }} />
-        </>}
+        : !page ? <Loading {...state} lines={10} />
+        : page.total > 0 && offset >= page.total ? <PastLastPage onFirstPage={() => change({})} />
+        : !page.items.length ? <Empty><p>No paper matches all of these filters. Titles must contain every word. Use double quotes, as in "query optimization", for words that belong together.</p></Empty>
+        : <div aria-busy={!state.data}>
+          <RecordList papers={page.items} highlight={params.author_id} />
+          <Pagination label="papers" total={page.total} offset={offset} limit={limit} onChange={(o, l) => { setFilters({ offset: String(o), limit: String(l) }); window.scrollTo(0, 0) }} />
+        </div>}
     </>
   )
 }
