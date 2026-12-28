@@ -5,6 +5,7 @@ import { DataTable, Pagination, PastLastPage } from '../components/DataTable'
 import { Choice, Loading, PageHeader, Section } from '../components/Page'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
+import { nameFilter } from '../lib/filterValues'
 import { full, percent } from '../lib/format'
 import { navigate } from '../lib/navigate'
 import { useLastCompleteYear } from '../lib/corpus'
@@ -19,14 +20,17 @@ const NO_GROWTH = { sort: '', order: '', limit: '', offset: '' }
 export default function Venues() {
   const [state, setState] = useUrlState(DEFAULTS)
   const { q, view } = state
-  const query = useDebouncedValue(q.trim())
+  const { query, showHint } = nameFilter(q)
+  const search = useDebouncedValue(query)
   return (
     <>
       <PageHeader title="Venues" note="Conferences, journals and preprint servers, under the short names DBLP uses" />
       <div className="search" data-large>
-        <input type="search" aria-label="Venue name" placeholder="Venue name, such as ICML or IEEE Trans." value={q} maxLength={120} onChange={e => setState({ q: e.target.value })} />
+        <input type="search" aria-label="Venue name" placeholder="Venue name, such as ICML or IEEE Trans." value={q} maxLength={120} onChange={e => setState({ q: e.target.value })}
+          aria-describedby={showHint ? 'venue-name-hint' : undefined} />
+        <p id="venue-name-hint" className="note" role="status">{showHint && 'Type two or more letters to filter by name.'}</p>
       </div>
-      {query.length >= 2 ? <Found query={query} /> : <>
+      {query && search ? <Found query={search} /> : <>
         <div className="view-choice"><Choice label="View" value={(VIEWS.some(v => v.value === view) ? view : 'largest') as View} options={VIEWS} onChange={next => setState({ view: next, ...NO_GROWTH })} /></div>
         {view === 'growth' ? <Growth filters={state} onChange={setState} /> : view === 'years' ? <YearByYear /> : <Largest />}
       </>}

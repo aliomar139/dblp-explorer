@@ -5,7 +5,7 @@ import { Loading, Name, PageHeader } from '../components/Page'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
 import { count, full } from '../lib/format'
-import { menuValue, positiveId, researcherNameFilter } from '../lib/filterValues'
+import { menuValue, positiveId, nameFilter } from '../lib/filterValues'
 import { readPagination } from '../lib/pagination'
 import { useUrlState } from '../lib/urlState'
 
@@ -18,7 +18,7 @@ const MIN_PUBLICATIONS = ['1', '5', '10', '25', '50']
 export default function Researchers() {
   const [filters, setFilters] = useUrlState(DEFAULTS)
   const change = (next: Partial<typeof DEFAULTS>) => setFilters({ offset: '0', ...next })
-  const { query, showHint } = researcherNameFilter(filters.q)
+  const { query, showHint } = nameFilter(filters.q)
   const q = useDebouncedValue(query)
   const { limit, offset } = readPagination(filters, 10_000_000)
   const minPublications = menuValue(filters.min_publications, MIN_PUBLICATIONS, '1')

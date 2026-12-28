@@ -8,7 +8,7 @@ export function positiveId(value: string): string | undefined {
   return Number.isSafeInteger(id) && id > 0 ? String(id) : undefined
 }
 
-export function researcherNameFilter(value: string) {
+export function nameFilter(value: string) {
   const name = value.trim()
   // Count Unicode code points, as the API does with Python's len().
   const length = [...name].length
