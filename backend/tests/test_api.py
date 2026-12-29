@@ -867,6 +867,39 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual(answer['sources'], expected['sources'])
                 self.assertEqual(answer['calculations'], expected['calculations'])
 
+    def test_assistant_understands_top_and_closest_coauthors(self):
+        expected = self.ask('Coauthors of New Researcher')
+        self.assertEqual(expected['status'], 'answered', expected)
+        for question in ('Top coauthors of New Researcher',
+                         'Closest coauthors of New Researcher',
+                         'Top collaborators of New Researcher',
+                         'Closest collaborators of New Researcher'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['answer'], expected['answer'])
+                self.assertEqual(answer['sources'], expected['sources'])
+                self.assertEqual(answer['calculations'], expected['calculations'])
+
+    def test_assistant_top_coauthors_limits_the_list(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.executemany('INSERT INTO authors VALUES (?, ?)',
+                           [(30 + i, f'Collaborator {i}') for i in range(6)])
+            db.executemany('INSERT INTO publication_authors VALUES (4, ?)',
+                           [(30 + i,) for i in range(6)])
+        full = self.ask('Top coauthors of New Researcher')
+        self.assertEqual(full['status'], 'answered', full)
+        self.assertEqual(len(full['calculations'][0]['result']['collaborators']), 7)
+        for question in ('Top 5 coauthors of New Researcher',
+                         'Closest five coauthors of New Researcher'):
+            with self.subTest(question=question):
+                five = self.ask(question)
+                self.assertEqual(five['status'], 'answered', five)
+                listed = five['answer'].splitlines()[1:-1]
+                self.assertEqual(len(listed), 5)
+                self.assertEqual(listed, full['answer'].splitlines()[1:6])
+                self.assertEqual(five['calculations'][0]['result']['collaborators'],
+                                 full['calculations'][0]['result']['collaborators'][:5])
+
     def test_assistant_counts_distinct_coauthors_beyond_ranking_limit(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
             # Author 1 already shares paper 4 with author 3. Add a second shared

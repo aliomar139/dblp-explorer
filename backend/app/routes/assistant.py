@@ -338,7 +338,8 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
                    calculations=[_calculation(evidence)])
 
 
-def _collaborator_answer(name: str, *, count_only: bool = False) -> AssistantQueryResponse:
+def _collaborator_answer(name: str, *, count_only: bool = False,
+                         limit: int = 10) -> AssistantQueryResponse:
     found, error = _resolve('author', name)
     if error:
         return error
@@ -348,7 +349,7 @@ def _collaborator_answer(name: str, *, count_only: bool = False) -> AssistantQue
         count = _counted(int(evidence.row['coauthor_count']), 'distinct coauthor')
         return _answer('answered', f"{author.row['name']} has {count} in DBLP. Author names may group homonyms.",
                        sources=[_source(author)], calculations=[_calculation(evidence)])
-    evidence = tools.author_collaborators(int(author.row['author_id']))
+    evidence = tools.author_collaborators(int(author.row['author_id']), limit)
     rows = evidence.row['collaborators']
     if not rows:
         return _answer('answered',
@@ -761,12 +762,16 @@ def _execute_query_uncached(req: AssistantQueryRequest):
         collaborator_match = re.search(
             r'^\s*(?:who\s+(?:has\s+)?(?:coauthored|collaborated|worked)\s+with\s+|'
             r'(?:(?:who\s+are|show(?:\s+me)?|list)\s+(?:the\s+)?)?'
-            r'(?:coauthors|collaborators)\s+of\s+)(.+?)[?!.]*\s*$', q, re.I)
+            r'(?:(?:top|closest)(?:\s+(?P<count>[1-9]\d{0,2}|' + '|'.join(_NUMBER_WORDS) + r'))?\s+)?'
+            r'(?:co-?authors|collaborators)\s+of\s+)(?P<author>.+?)[?!.]*\s*$', q, re.I)
         if not collaborator_match:
-            collaborator_match = re.search(r'^\s*who\s+did\s+(.+?)\s+write\s+with[?!.]*\s*$', q, re.I)
+            collaborator_match = re.search(
+                r'^\s*who\s+did\s+(?P<author>.+?)\s+write\s+with[?!.]*\s*$', q, re.I)
         if collaborator_match:
-            name = collaborator_match.group(1).strip().strip('“”"\'')
-            return _collaborator_answer(name)
+            name = collaborator_match.group('author').strip().strip('“”"\'')
+            count = collaborator_match.groupdict().get('count')
+            limit = (int(count) if count.isdigit() else _NUMBER_WORDS[count.lower()]) if count else 10
+            return _collaborator_answer(name, limit=min(limit, 10))
 
         compare_match = re.search(r'^\s*compare\s+(?:(authors?|researchers?|venues?)\s+)?(.+?)\s+(?:vs\.?|and)\s+(.+?)(?:\s+from\s+(19\d{2}|20\d{2})\s+(?:to|through)\s+(19\d{2}|20\d{2}))?[?!.]*\s*$', q, re.I)
         kind = None
