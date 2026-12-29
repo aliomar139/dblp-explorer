@@ -119,6 +119,14 @@ Thank you to everyone who contributed to this version.
 - The assistant writes open year ranges in words, such as "from 2010 onward" (#241).
 - The assistant lists the newest papers of a researcher (#242).
 - The assistant counts the papers two researchers share in certain years (#243).
+- The assistant understands "Largest venues" and "Most productive authors" (#248), and number words, as in "Top five venues" (#250).
+- The assistant accepts the year before the venue, as in "How many papers in 2005 in VLDB?" (#252).
+- A page number that does not exist stays in the field with a message about the pages you can use (#249).
+- The keyboard focus stays on the button in use when you change the page or order of the venues by growth (#255).
+- Text columns are sorted from A to Z on the first click (#257).
+- When Escape closes the menu, the keyboard focus goes back to the Menu button (#256).
+- The whole network is on the paper when you print it (#253). A researcher page leaves the network out until it has loaded (#251).
+- Bars and the colored squares of the record types are printed (#254).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
