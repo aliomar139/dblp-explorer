@@ -26,7 +26,7 @@ VERIFIED_REPAIRED_SUMMARY_FIELDS = MappingProxyType({
     "author_stats": frozenset({"author_id", "name", "publication_count"}),
 })
 CLASSIFICATION_FIELDS = MappingProxyType({
-# publication_count is the stored title-keyword match count the Topics page shows.
+    # publication_count is the stored title-keyword match count the Topics page shows.
     "topics": frozenset({"topic_id", "topic_name", "category", "publication_count"}),
     "topic_keywords": frozenset({"topic_id", "keyword"}),
 })

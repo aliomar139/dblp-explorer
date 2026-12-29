@@ -138,7 +138,7 @@ _GENERAL_WORDS = frozenset(
     'a all an and are at by can count database dataset dblp descending did do does find for get give had has have highest i in is '
     'biggest journal journals largest list me most number of on order overall paper papers per please productive prolific publication '
     'publications publish published publishes publishing rank ranked ranking researcher researchers author authors '
-    'show tell the their there these top topic topics total venue venues volume was were what which who whose with written wrote '
+    'show tell the their there these top total venue venues volume was were what which who whose with written wrote '
     'year years you'.split())
 _NUMBER_WORDS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
                  'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10}
@@ -656,7 +656,11 @@ def _execute_query_uncached(req: AssistantQueryRequest):
 
         # Topic counts are the stored totals from the Topics page, with no
         # year filter, so a year in the question must not be dropped here.
-        if general and year_from is None and year_to is None and re.search(r'\b(?:top|rank(?:ing|ed)?|most|largest|biggest)\b.*\btopics?\b|\btopics?\b.*\bmost\s+(?:papers|publications)', lower):
+        # "Topic" is not a general word: "Top venues by topic" must not lose its condition.
+        if (year_from is None and year_to is None
+                and re.search(r'\b(?:top|rank(?:ing|ed)?|most|largest|biggest)\b.*\btopics?\b|\btopics?\b.*\bmost\s+(?:papers|publications)', lower)
+                and not re.search(r'\b(?:venues?|journals?|authors?|researchers?|year)\b', lower)
+                and not _has_other_condition(re.sub(r'\btopics?\b', 'venues', q, flags=re.I))):
             return _ranking_answer('topic', q, year_from, year_to)
 
         if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most|largest|biggest)\b.*\b(?:venues?|journals?)\b|\b(?:venues?|journals?)\b.*\bmost\s+(?:papers|publications)', lower):

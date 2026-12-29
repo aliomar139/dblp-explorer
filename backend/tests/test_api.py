@@ -960,7 +960,8 @@ class IntelligenceAPI(TestCase):
                      for row in calculation['result']['topics']],
                     expected[:5])
 
-        for question in ('Top topics about databases', 'Top topics in 2000'):
+        for question in ('Top topics about databases', 'Top topics in 2000', 'Top venues by topic',
+                         'Top authors per topic', 'Papers per year by topic'):
             with self.subTest(question=question):
                 self.assertNotEqual(self.ask(question)['status'], 'answered')
 
