@@ -830,6 +830,12 @@ class IntelligenceAPI(TestCase):
         self.assertIn(f'New Venue has 1 distinct DBLP publication in {self.end}.', self.ask(f'How many papers in New Venue in {self.end}?')['answer'])
         self.assertIn('New Researcher has 4 distinct', self.ask('How many papers did New Researcher publish?')['answer'])
         self.assertEqual(self.ask('How many papers did Nobody Known publish?')['status'], 'not_found')
+        # "How many papers by X" reads the same as "Number of papers by X".
+        self.assertEqual(self.ask('How many papers by New Researcher?')['answer'],
+                         self.ask('Number of papers by New Researcher?')['answer'])
+        self.assertEqual(
+            self.ask(f'How many publications by New Researcher in {self.end}?')['answer'],
+            self.ask(f'Number of papers by New Researcher in {self.end}?')['answer'])
 
     def test_paper_count_year_ranges(self):
         for question, sentence in (

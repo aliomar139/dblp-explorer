@@ -833,7 +833,7 @@ def _execute_query_uncached(req: AssistantQueryRequest):
 
         author_match = re.search(
             r'^\s*(?:how\s+(?:many|much)\s+(?:papers|publications)\s+'
-            r'(?:(?:does|do|did)\s+|(?:has|have)\s+)?|'
+            r'(?:by\s+|(?:does|do|did)\s+|(?:has|have)\s+)?|'
             r'(?:number|count)\s+of\s+(?:papers|publications)\s+(?:for|by|of)\s+|'
             r'(?:papers|publications)\s+by\s+|author\s*:\s*|'
             r'find author\s+|look up author\s+)(.+?)'
