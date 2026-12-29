@@ -303,7 +303,7 @@ def _corpus_count_answer(year_from: int | None, year_to: int | None,
 
 
 def _ranking_answer(kind: str, question: str, year_from: int | None,
-                    year_to: int | None) -> AssistantQueryResponse:
+                    year_to: int | None, venue: tools.Evidence | None = None) -> AssistantQueryResponse:
     # Only a count attached to the ranked noun can set the limit, never a year filter.
     match = re.search(r'\b([1-9]\d{0,2})\s+(?:(?:most\s+(?:prolific|productive)|largest|biggest)\s+)?'
                       r'(?:venues?|journals?|authors?|researchers?)\b', question, re.I)
@@ -317,8 +317,10 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
     limit = min(requested, 10)
     interval = _year_phrase(year_from, year_to)
     if kind == 'author':
-        evidence = tools.author_ranking(limit, year_from, year_to)
-        label = f'Authors ranked by verified DBLP publication count{interval} (name identity may be ambiguous)'
+        evidence = tools.author_ranking(limit, year_from, year_to,
+                                        venue_id=int(venue.row['venue_id']) if venue else None)
+        location = f" in {venue.row['name']}" if venue else ''
+        label = f'Authors ranked by verified DBLP publication count{location}{interval} (name identity may be ambiguous)'
         unit = 'distinct publication'
     else:
         evidence = tools.venue_ranking(limit, year_from, year_to)
@@ -333,8 +335,10 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
     for i, row in enumerate(rows, 1):
         count = int(row['publication_count'])
         lines.append(f"{i}. {row['name']} — {count:,} {unit}{'' if count == 1 else 's'}")
-    return _answer('answered', '\n'.join(lines),
-                   sources=[_source(tools.Evidence(kind, row)) for row in rows],
+    sources = [_source(tools.Evidence(kind, row)) for row in rows]
+    if venue:
+        sources.append(_source(venue))
+    return _answer('answered', '\n'.join(lines), sources=sources,
                    calculations=[_calculation(evidence)])
 
 
@@ -616,6 +620,20 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                        code='invalid_year_range')
     try:
         general = not _has_other_condition(q)
+        authors_in_venue = re.fullmatch(
+            rf'top\s+(?:(?:[1-9]\d{{0,2}}|{"|".join(_NUMBER_WORDS)})\s+)?'
+            rf'(?:authors?|researchers?)\s+(?!{_YEAR_FILTER}[?!.]*$)in\s+(.+?)(?:\s+{_YEAR_FILTER}[?!.]*)?', q, re.I)
+        if authors_in_venue:
+            name = authors_in_venue.group(1).strip()
+            # A question mark can belong to a venue name. Try the full name first.
+            found, error = _resolve('venue', name.strip('“”"\''))
+            if not found and name.endswith(('?', '!', '.')):
+                found, error = _resolve('venue', name.rstrip('?!.').strip('“”"\''))
+            if found:
+                return error or _ranking_answer('author', q, year_from, year_to, venue=found[0])
+            if not general:
+                return error
+
         if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most|largest|biggest)\b.*\b(?:venues?|journals?)\b|\b(?:venues?|journals?)\b.*\bmost\s+(?:papers|publications)', lower):
             return _ranking_answer('venue', q, year_from, year_to)
 

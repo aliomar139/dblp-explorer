@@ -702,6 +702,37 @@ class IntelligenceAPI(TestCase):
                     self.assertIn('1 publication', answer['answer'])
                     self.assertNotIn('1 publications', answer['answer'])
 
+    def test_assistant_ranks_authors_within_a_venue(self):
+        profile = self.get('/api/venues/1')['top_authors']
+        for question, limit in (('Top authors in Test Journal', 10),
+                                ('Top 2 researchers in test journal?', 2)):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn('Test Journal', answer['answer'].splitlines()[0])
+                self.assertIn('Same Name — 5 distinct publications', answer['answer'])
+                self.assertIn('/venues/1', [s['href'] for s in answer['sources']])
+                calculation = answer['calculations'][0]
+                self.assertEqual(calculation['filters'], {'limit': limit, 'venue_id': 1})
+                self.assertEqual([(a['author_id'], a['publication_count']) for a in calculation['result']['authors']],
+                                 [(a['author_id'], a['papers']) for a in profile[:limit]])
+
+        answer = self.ask(f'Top authors in Test Journal in {self.end}')
+        self.assertEqual(answer['status'], 'answered', answer)
+        authors = answer['calculations'][0]['result']['authors']
+        self.assertEqual([(a['author_id'], a['publication_count']) for a in authors], [(1, 1), (3, 1)])
+        self.assertEqual(self.ask('Top authors in Empty Venue')['status'], 'insufficient_evidence')
+        self.assertEqual(self.ask('Top authors in Unknown Venue')['status'], 'not_found')
+        self.assertNotEqual(self.ask('Top authors about databases')['status'], 'answered')
+        self.assertNotIn('venue_id', self.ask('Top authors in 2000')['calculations'][0]['filters'])
+
+    def test_assistant_ranks_authors_when_a_venue_ends_with_a_question_mark(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE venues SET name = 'Which Journal?' WHERE venue_id = 1")
+        answer = self.ask('Top authors in Which Journal?')
+        self.assertEqual(answer['status'], 'answered', answer)
+        self.assertEqual(answer['calculations'][0]['filters']['venue_id'], 1)
+
     def test_assistant_understands_number_words_in_rankings(self):
         for question, digits in (('Top five venues', 'Top 5 venues'), ('Top three authors', 'Top 3 authors'),
                                  ('Top ten venues', 'Top 10 venues'), ('Top one venue', 'Top 1 venue')):

@@ -265,7 +265,7 @@ def venue_ranking(limit: int = 10, year_from: int | None = None,
 
 
 def author_ranking(limit: int = 10, year_from: int | None = None,
-                   year_to: int | None = None) -> Evidence:
+                   year_to: int | None = None, *, venue_id: int | None = None) -> Evidence:
     limit = min(max(int(limit), 1), 10)
     if year_from is not None and year_to is not None and year_from > year_to:
         raise ValueError('The starting year must not exceed the ending year')
@@ -275,13 +275,17 @@ def author_ranking(limit: int = 10, year_from: int | None = None,
     conditions = ['a.name IS NOT NULL']
     params: list[Any] = []
     filters: dict[str, Any] = {'limit': limit}
+    if venue_id is not None:
+        require_fields('publications', {'venue_id'})
+        conditions.append('p.venue_id = ?'); params.append(venue_id)
+        filters['venue_id'] = venue_id
     if year_from is not None:
         conditions.append('p.year >= ?'); params.append(year_from)
         filters['year_from_inclusive'] = year_from
     if year_to is not None:
         conditions.append('p.year <= ?'); params.append(year_to)
         filters['year_to_inclusive'] = year_to
-    if year_from is None and year_to is None:
+    if venue_id is None and year_from is None and year_to is None:
         if _uses_verified_repaired_candidate():
             require_repaired_summary_fields('author_stats', {'author_id', 'name', 'publication_count'})
             ranking_sql = (
@@ -291,7 +295,7 @@ def author_ranking(limit: int = 10, year_from: int | None = None,
             query_params: tuple[Any, ...] = (limit,)
             filters['calculation_source'] = 'verified repaired-candidate author_stats; distinct publication IDs'
         else:
-            # Avoid joining all 8.7M publication rows when no year filter is asked.
+            # Avoid joining all 8.7M publication rows for the unfiltered ranking.
             ranking_sql = (
                 'SELECT a.author_id, a.name, count(DISTINCT pa.publication_id) AS publication_count '
                 'FROM authors a JOIN publication_authors pa ON pa.author_id=a.author_id '
