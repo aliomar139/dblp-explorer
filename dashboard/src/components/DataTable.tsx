@@ -1,5 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { pageSizes } from '../lib/pagination'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { pageNumber, pageSizes } from '../lib/pagination'
 import { Empty } from './Page'
 
 export type Column<T> = {
@@ -27,11 +27,16 @@ export function Pagination({ label, total, offset, limit, onChange }: { label: s
   const pages = Math.max(1, Math.ceil(total / limit))
   const page = Math.floor(offset / limit) + 1
   const pageField = useRef<HTMLInputElement>(null)
-  useLayoutEffect(() => { if (pageField.current) pageField.current.value = String(page) }, [page, offset, limit])
+  const hintId = useId()
+  const [invalid, setInvalid] = useState(false)
+  useLayoutEffect(() => {
+    if (pageField.current) pageField.current.value = String(page)
+    setInvalid(false)
+  }, [page, offset, limit, pages])
   const jump = (input: HTMLInputElement) => {
-    const n = Number(input.value)
-    if (Number.isInteger(n) && n >= 1 && n <= pages) { if (n !== page) onChange((n - 1) * limit, limit) }
-    else input.value = String(page)
+    const n = pageNumber(input.value, pages)
+    setInvalid(n === undefined)
+    if (n !== undefined && n !== page) onChange((n - 1) * limit, limit)
   }
   // The buttons use aria-disabled because the browser takes the focus away from a disabled button.
   return (
@@ -42,10 +47,16 @@ export function Pagination({ label, total, offset, limit, onChange }: { label: s
       </label>
       <button type="button" aria-disabled={offset === 0} onClick={() => { if (offset > 0) onChange(Math.max(0, offset - limit), limit) }}>Previous</button>
       <label>Page
-        <input ref={pageField} type="number" min={1} max={pages} defaultValue={page} onBlur={e => jump(e.target)} onKeyDown={e => { if (e.key === 'Enter') jump(e.currentTarget) }} />
+        <input ref={pageField} type="number" min={1} max={pages} defaultValue={page}
+          aria-invalid={invalid} aria-describedby={invalid ? hintId : undefined}
+          onChange={e => { if (invalid && pageNumber(e.target.value, pages) !== undefined) setInvalid(false) }}
+          onBlur={e => jump(e.target)} onKeyDown={e => { if (e.key === 'Enter') jump(e.currentTarget) }} />
       </label>
       <span>of {pages.toLocaleString('en-US')}</span>
       <button type="button" aria-disabled={offset + limit >= total} onClick={() => { if (offset + limit < total) onChange(offset + limit, limit) }}>Next</button>
+      <span id={hintId} role="status" className={invalid ? undefined : 'sr-only'}>
+        {invalid && `Use a page from 1 to ${pages.toLocaleString('en-US')}.`}
+      </span>
     </nav>
   )
 }

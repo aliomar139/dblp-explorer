@@ -586,6 +586,32 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(answer['status'], 'not_found', answer)
         self.assertIn('“Atlantis”', answer['answer'])
 
+    def test_paper_count_accepts_the_year_before_the_venue(self):
+        for stem, period, place in (
+            ('How many papers were published', f'in {self.end}', 'in New Venue'),
+            ('How many publications', f'between {self.start} and {self.end}', 'in New Venue'),
+            ('How many papers are there', f'since {self.start}', 'at Test Journal'),
+        ):
+            with self.subTest(period=period):
+                expected = self.ask(f'{stem} {place} {period}?')
+                self.assertEqual(expected['status'], 'answered', expected)
+                answer = self.ask(f'{stem} {period} {place}?')
+                for key in ('status', 'answer', 'sources', 'calculations'):
+                    self.assertEqual(answer[key], expected[key])
+
+    def test_year_in_a_venue_name_does_not_filter_papers(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE venues SET name = '2005 Workshop' WHERE venue_id = 2")
+
+        for question, count in (('How many papers in 2005 Workshop?', 4),
+                                (f'How many papers in 2005 Workshop in {self.end}?', 1),
+                                (f'How many papers in {self.end} at 2005 Workshop?', 1)):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['sources'][0]['href'], '/venues/2')
+                self.assertEqual(answer['calculations'][0]['result']['publication_count'], count)
+
     def test_assistant_trend_is_about_the_named_venue_or_author(self):
         everything = self.ask('Papers per year')
         self.assertEqual(everything['status'], 'answered')
@@ -649,6 +675,32 @@ class IntelligenceAPI(TestCase):
             with self.subTest(question=question):
                 self.assertEqual(self.ask(question)['status'], 'answered')
         for question in ('Top authors in graph neural networks', 'Who are the top authors at Test Journal?', 'Top venues for vision'):
+            with self.subTest(question=question):
+                self.assertNotEqual(self.ask(question)['status'], 'answered')
+
+    def test_assistant_understands_largest_venues_and_most_productive_authors(self):
+        for question, expected in (('Largest venues', 'Top venues'), ('Biggest venues', 'Top venues'),
+                                   ('Most productive authors', 'Top authors'),
+                                   ('Most productive researchers', 'Top authors')):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['answer'], self.ask(expected)['answer'])
+                self.assertEqual(answer['calculations'], self.ask(expected)['calculations'])
+        for question, limit in (('5 largest venues', 5), ('3 biggest venues', 3),
+                                ('2 most productive authors', 2), ('4 most productive researchers', 4)):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['calculations'][0]['filters']['limit'], limit)
+                self.assertLessEqual(len(answer['sources']), limit)
+        answer = self.ask('Largest venues in 2000')
+        self.assertEqual(answer['status'], 'answered', answer)
+        filters = answer['calculations'][0]['filters']
+        self.assertEqual(filters['year_from_inclusive'], 2000)
+        self.assertEqual(filters['year_to_inclusive'], 2000)
+        self.assertIn('1 publication', answer['answer'])
+        for question in ('Largest venues about databases', 'Most productive authors about databases'):
             with self.subTest(question=question):
                 self.assertNotEqual(self.ask(question)['status'], 'answered')
 

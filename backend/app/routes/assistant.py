@@ -129,13 +129,14 @@ def _year_bounds(question: str) -> tuple[int | None, int | None]:
     return year_filter.get('year_from'), year_filter.get('year_to')
 
 
-_YEAR_PHRASE = (rf'(?:\s+(?:{DECADE_PHRASE}|'
+_YEAR_FILTER = (rf'(?:{DECADE_PHRASE}|'
                 r'(?:(?:from|between)\s+(?:19|20)\d{2}\s+(?:to|and|through)|in|during|since|before|after)'
-                r'\s+(?:19|20)\d{2}))?')
+                r'\s+(?:19|20)\d{2})')
+_YEAR_PHRASE = rf'(?:\s+{_YEAR_FILTER})?'
 # Words that say how to rank or count, not which papers. Anything else in a question is a condition.
 _GENERAL_WORDS = frozenset(
     'a all an and are at by can count database dataset dblp descending did do does find for get give had has have highest i in is '
-    'journal journals largest list me most number of on order overall paper papers per please prolific publication '
+    'biggest journal journals largest list me most number of on order overall paper papers per please productive prolific publication '
     'publications publish published publishes publishing rank ranked ranking researcher researchers author authors '
     'show tell the their there these top total venue venues volume was were what which who whose with written wrote '
     'year years you'.split())
@@ -289,7 +290,7 @@ def _corpus_count_answer(year_from: int | None, year_to: int | None,
 def _ranking_answer(kind: str, question: str, year_from: int | None,
                     year_to: int | None) -> AssistantQueryResponse:
     # Only a count attached to the ranked noun can set the limit, never a year filter.
-    match = re.search(r'\b([1-9]\d{0,2})\s+(?:most\s+prolific\s+)?'
+    match = re.search(r'\b([1-9]\d{0,2})\s+(?:(?:most\s+(?:prolific|productive)|largest|biggest)\s+)?'
                       r'(?:venues?|journals?|authors?|researchers?)\b', question, re.I)
     requested = int(match.group(1)) if match else 10
     limit = min(requested, 10)
@@ -559,10 +560,10 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                        code='invalid_year_range')
     try:
         general = not _has_other_condition(q)
-        if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most)\b.*\b(?:venues?|journals?)\b|\b(?:venues?|journals?)\b.*\bmost\s+(?:papers|publications)', lower):
+        if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most|largest|biggest)\b.*\b(?:venues?|journals?)\b|\b(?:venues?|journals?)\b.*\bmost\s+(?:papers|publications)', lower):
             return _ranking_answer('venue', q, year_from, year_to)
 
-        if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most prolific)\b.*\b(?:authors?|researchers?)\b|\b(?:(?:authors?|researchers?)\b.*|who\s+(?:has|have)\s+(?:the\s+)?)\bmost\s+(?:papers|publications)', lower):
+        if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most (?:prolific|productive))\b.*\b(?:authors?|researchers?)\b|\b(?:(?:authors?|researchers?)\b.*|who\s+(?:has|have)\s+(?:the\s+)?)\bmost\s+(?:papers|publications)', lower):
             return _ranking_answer('author', q, year_from, year_to)
 
         if re.search(r'\b(?:publication|publishing|paper)\s+trend|\bpublications?\s+per\s+year|\bpapers?\s+per\s+year', lower):
@@ -843,10 +844,18 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 return _paper_count_answer('author', authors[0], year_from, year_to, venues[0])
 
             # "How many papers in VLDB" names a place, and "did VLDB publish" can mean a venue too.
-            place = re.sub(r'^(?:(?:are|were)\s+(?:there\s+|published\s+)?)?(?:in|at)\s+', '', name, flags=re.I)
-            kind = 'author' if place == name else 'venue'
-            found, error = _resolve(kind, place)
-            if error and error.status == 'not_found' and kind == 'author':
+            place = re.match(r'^(?:(?:are|were)\s+(?:there\s+|published\s+)?)?'
+                             rf'(?:({_YEAR_FILTER})\s+)?(?:in|at)\s+', name, re.I)
+            if place:
+                # In "in 2005 Workshop", 2005 is part of the venue name. Only use dates outside it.
+                period = place.group(1) or author_question[author_match.end(1):]
+                year_from, year_to = _year_bounds(period)
+                venues, error = _resolve('venue', name[place.end():])
+                return error or _paper_count_answer('venue', venues[0], year_from, year_to)
+
+            kind = 'author'
+            found, error = _resolve(kind, name)
+            if error and error.status == 'not_found':
                 venues, venue_error = _resolve('venue', name)
                 if venues:
                     kind, found, error = 'venue', venues, venue_error

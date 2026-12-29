@@ -133,6 +133,6 @@ function WhenVisible({ children }: { children: ReactNode }) {
 function ProfileGraph({ id }: { id: string }) {
   const state = useResource(`profile-graph:${id}`, s => api.graph(new URLSearchParams({ author_id: id, limit: '21' }), s))
   if (!state.data) return <Loading {...state} />
-  if (!state.data.edges.length) return <p className="note">No coauthors recorded, so there is no network to draw.</p>
+  if (!state.data.edges.length) return <p className="note profile-network-empty">No coauthors recorded, so there is no network to draw.</p>
   return <NetworkGraph graph={state.data} compact onCenterNode={next => navigate(`/network?author=${next}`)} />
 }

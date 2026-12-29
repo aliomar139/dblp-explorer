@@ -65,13 +65,22 @@ export default function App() {
   const [command, setCommand] = useState(false)
   const [corpus, setCorpus] = useState<Corpus>()
   const [theme, setTheme] = useTheme()
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const menuOpenRef = useRef(menu)
+  useEffect(() => {
+    menuOpenRef.current = menu
+  }, [menu])
 
   useEffect(() => {
     const controller = new AbortController()
     api.overview(controller.signal).then(setCorpus).catch(() => {})
     const shortcut = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCommand(c => !c) }
-      if (e.key === 'Escape') setMenu(false)
+      if (e.key === 'Escape' && menuOpenRef.current) {
+        setMenu(false)
+        const button = menuButtonRef.current
+        if (button && getComputedStyle(button).display !== 'none') button.focus()
+      }
     }
     document.addEventListener('keydown', shortcut)
     return () => { controller.abort(); document.removeEventListener('keydown', shortcut) }
@@ -116,7 +125,7 @@ export default function App() {
           <div className="sidebar-top">
             <a className="brand" href="/">DBLP <span>Explorer</span></a>
             <button type="button" className="plain" onClick={() => setCommand(true)} aria-haspopup="dialog">Search</button>
-            <button type="button" className="plain" aria-expanded={menu} aria-controls="navigation" onClick={() => setMenu(!menu)}>{menu ? 'Close' : 'Menu'}</button>
+            <button ref={menuButtonRef} type="button" className="plain" aria-expanded={menu} aria-controls="navigation" onClick={() => setMenu(!menu)}>{menu ? 'Close' : 'Menu'}</button>
           </div>
           <div className="sidebar-body" id="navigation">
             <nav aria-label="Main">
