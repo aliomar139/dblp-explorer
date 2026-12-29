@@ -884,6 +884,9 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(plain['status'], 'answered', plain)
         self.assertEqual(plain['calculations'][0]['filters'], {'limit': 10})
         self.assertNotIn('author_id', plain['calculations'][0]['filters'])
+        for question in ('Which venues have the most papers published?', 'What are the top venues for papers?'):
+            with self.subTest(question=question):
+                self.assertEqual(self.ask(question)['answer'], plain['answer'])
 
     def test_venue_author_ranking_does_not_treat_venue_name_as_count(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:

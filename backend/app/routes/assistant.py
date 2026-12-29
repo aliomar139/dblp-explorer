@@ -685,7 +685,11 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             found, error = _resolve('author', name.strip('“”"\''))
             if not found and name.endswith(('?', '!', '.')):
                 found, error = _resolve('author', name.rstrip('?!.').strip('“”"\''))
-            return error or _ranking_answer('venue', q, year_from, year_to, author=found[0])
+            if found:
+                return error or _ranking_answer('venue', q, year_from, year_to, author=found[0])
+            # "Which venues have the most papers published?" names no author.
+            if not general:
+                return error
 
         # Topic counts are the stored totals from the Topics page, with no
         # year filter, so a year in the question must not be dropped here.
