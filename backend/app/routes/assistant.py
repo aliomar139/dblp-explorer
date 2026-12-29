@@ -305,9 +305,10 @@ def _corpus_count_answer(year_from: int | None, year_to: int | None,
 
 
 def _ranking_answer(kind: str, question: str, year_from: int | None,
-                    year_to: int | None, venue: tools.Evidence | None = None) -> AssistantQueryResponse:
+                    year_to: int | None, venue: tools.Evidence | None = None,
+                    author: tools.Evidence | None = None) -> AssistantQueryResponse:
     # Only a count attached to the ranked noun can set the limit, never a year filter.
-    match = re.search(r'\b([1-9]\d{0,2})\s+(?:(?:most\s+(?:prolific|productive)|largest|biggest)\s+)?'
+    match = re.search(r'\b([1-9]\d{0,2})\s+(?:(?:most\s+(?:prolific|productive)|largest|biggest|main)\s+)?'
                       r'(?:venues?|journals?|authors?|researchers?|topics?)\b', question, re.I)
     word_match = _RANKING_NUMBER_WORD.search(question)
     if match:
@@ -329,8 +330,11 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
         label = 'Top topics by number of papers'
         unit = 'paper'
     else:
-        evidence = tools.venue_ranking(limit, year_from, year_to)
-        label = f'Top venues by verified DBLP publication count{interval}'
+        evidence = tools.venue_ranking(limit, year_from, year_to,
+                                       author_id=int(author.row['author_id']) if author else None)
+        by_author = f" for {author.row['name']}" if author else ''
+        note = ' (name identity may be ambiguous)' if author else ''
+        label = f'Top venues by verified DBLP publication count{by_author}{interval}{note}'
         unit = 'publication'
     rows = evidence.row[kind + 's']
     if not rows:
@@ -348,6 +352,8 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
     sources = [_source(tools.Evidence(kind, row)) for row in rows]
     if venue:
         sources.append(_source(venue))
+    if author:
+        sources.append(_source(author))
     return _answer('answered', '\n'.join(lines), sources=sources,
                    calculations=[_calculation(evidence)])
 
@@ -658,6 +664,28 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 return error or _ranking_answer('author', q, year_from, year_to, venue=found[0])
             if not general:
                 return error
+
+        author_venues = (
+            re.fullmatch(
+                rf'(?:what\s+(?:are|were)\s+|show(?:\s+me)?\s+|list\s+)?(?:the\s+)?'
+                rf'(?:top\s+{ranking_count}|main\s+|{ranking_count}(?:top|main|largest|biggest)\s+)?'
+                rf'(?:venues?|journals?)\s+(?:of|for)\s+(?!{_YEAR_FILTER}[?!.]*$)(?!(?:19|20)\d{{2}}[?!.]*$)(.+?)'
+                rf'(?:\s+{_YEAR_FILTER})?[?!.]*', q, re.I)
+            or re.fullmatch(
+                rf'(?:in\s+)?(?:which|what)\s+(?:{ranking_count})?(?:venues?|journals?)\s+'
+                rf'(?:does|do|did|has|have)\s+(.+?)\s+(?:publish|published|appear)(?:\s+in)?'
+                rf'(?:\s+{_YEAR_FILTER})?[?!.]*', q, re.I)
+            or re.fullmatch(
+                rf"(?:what\s+(?:are|were)\s+|show(?:\s+me)?\s+|list\s+)?(.+?)(?:[’']s|[’'](?=\s))\s+"
+                rf'(?:top\s+{ranking_count}|main\s+|{ranking_count}(?:top|main)\s+)?'
+                rf'(?:venues?|journals?)(?:\s+{_YEAR_FILTER})?[?!.]*', q, re.I)
+        )
+        if author_venues:
+            name = author_venues.group(1).strip()
+            found, error = _resolve('author', name.strip('“”"\''))
+            if not found and name.endswith(('?', '!', '.')):
+                found, error = _resolve('author', name.rstrip('?!.').strip('“”"\''))
+            return error or _ranking_answer('venue', q, year_from, year_to, author=found[0])
 
         # Topic counts are the stored totals from the Topics page, with no
         # year filter, so a year in the question must not be dropped here.

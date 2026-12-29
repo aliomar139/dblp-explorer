@@ -749,6 +749,12 @@ class IntelligenceAPI(TestCase):
                          [{'author_id': 1, 'name': 'Same Name', 'publication_count': 1}])
         venue = tools.author_ranking(venue_id=2).row['authors']
         self.assertEqual([(a['author_id'], a['publication_count']) for a in venue], [(3, 4), (4, 1)])
+        author_venues = tools.venue_ranking(author_id=3).row['venues']
+        self.assertEqual([(v['venue_id'], v['publication_count']) for v in author_venues], [(2, 4), (1, 1)])
+        self.assertEqual(
+            [(v['venue_id'], v['publication_count']) for v in tools.venue_ranking(limit=1, author_id=3).row['venues']],
+            [(2, 4)],
+        )
 
     def test_assistant_ranking_limits_and_years(self):
         for question, limit in (
@@ -828,6 +834,56 @@ class IntelligenceAPI(TestCase):
         for question in ('Top authors about databases', 'Most prolific authors about databases'):
             with self.subTest(question=question):
                 self.assertNotEqual(self.ask(question)['status'], 'answered')
+
+    def test_assistant_lists_main_venues_of_an_author(self):
+        profile = self.get('/api/authors/3')['top_venues']
+        for question in (
+            'Top venues of New Researcher',
+            'Which venues does New Researcher publish in?',
+            'What are New Researcher’s main venues?',
+            'Main venues of New Researcher',
+        ):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertIn('New Researcher', answer['answer'].splitlines()[0])
+                self.assertIn('New Venue — 3 publications', answer['answer'])
+                self.assertIn('Test Journal — 1 publication', answer['answer'])
+                self.assertIn('/authors/3', [s['href'] for s in answer['sources']])
+                calculation = answer['calculations'][0]
+                self.assertEqual(calculation['filters'], {'limit': 10, 'author_id': 3})
+                self.assertEqual(
+                    [(v['venue_id'], v['publication_count']) for v in calculation['result']['venues']],
+                    [(v['venue_id'], v['papers']) for v in profile[:10]],
+                )
+
+        limited = self.ask('Top 5 venues of New Researcher')
+        self.assertEqual(limited['status'], 'answered', limited)
+        self.assertEqual(limited['calculations'][0]['filters'], {'limit': 5, 'author_id': 3})
+
+        top1 = self.ask('Top 1 venues of New Researcher')
+        self.assertEqual(top1['status'], 'answered', top1)
+        self.assertEqual(top1['calculations'][0]['filters'], {'limit': 1, 'author_id': 3})
+        self.assertEqual(len(top1['calculations'][0]['result']['venues']), 1)
+
+        with_year = self.ask(f'Top venues of New Researcher in {self.end}')
+        self.assertEqual(with_year['status'], 'answered', with_year)
+        self.assertEqual(
+            with_year['calculations'][0]['filters'],
+            {'limit': 10, 'author_id': 3, 'year_from_inclusive': self.end, 'year_to_inclusive': self.end},
+        )
+        self.assertEqual(
+            [(v['venue_id'], v['publication_count']) for v in with_year['calculations'][0]['result']['venues']],
+            [(1, 1), (2, 1)],
+        )
+
+        self.assertEqual(self.ask('Top venues of 100% Literal')['status'], 'insufficient_evidence')
+        self.assertEqual(self.ask('Top venues of Unknown Person')['status'], 'not_found')
+        self.assertEqual(self.ask('Top venues of Same Name')['status'], 'ambiguous')
+        plain = self.ask('Top venues')
+        self.assertEqual(plain['status'], 'answered', plain)
+        self.assertEqual(plain['calculations'][0]['filters'], {'limit': 10})
+        self.assertNotIn('author_id', plain['calculations'][0]['filters'])
 
     def test_venue_author_ranking_does_not_treat_venue_name_as_count(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:

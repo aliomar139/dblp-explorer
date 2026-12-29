@@ -244,7 +244,7 @@ def entity_count(kind: EntityKind | Literal['topic']) -> Evidence:
 
 
 def venue_ranking(limit: int = 10, year_from: int | None = None,
-                  year_to: int | None = None) -> Evidence:
+                  year_to: int | None = None, *, author_id: int | None = None) -> Evidence:
     limit = min(max(int(limit), 1), 10)
     if year_from is not None and year_to is not None and year_from > year_to:
         raise ValueError('The starting year must not exceed the ending year')
@@ -253,6 +253,12 @@ def venue_ranking(limit: int = 10, year_from: int | None = None,
     conditions = ['p.venue_id IS NOT NULL']
     params: list[Any] = []
     filters: dict[str, Any] = {'limit': limit}
+    join_author = ''
+    if author_id is not None:
+        require_fields('publication_authors', {'publication_id', 'author_id'})
+        join_author = 'JOIN publication_authors pa ON pa.publication_id=p.publication_id '
+        conditions.append('pa.author_id = ?'); params.append(author_id)
+        filters['author_id'] = author_id
     if year_from is not None:
         conditions.append('p.year >= ?'); params.append(year_from)
         filters['year_from_inclusive'] = year_from
@@ -261,7 +267,7 @@ def venue_ranking(limit: int = 10, year_from: int | None = None,
         filters['year_to_inclusive'] = year_to
     rows = _select(
         'SELECT v.venue_id, v.name, count(DISTINCT p.publication_id) AS publication_count '
-        'FROM publications p JOIN venues v ON v.venue_id=p.venue_id WHERE ' +
+        f'FROM publications p {join_author}JOIN venues v ON v.venue_id=p.venue_id WHERE ' +
         ' AND '.join(conditions) +
         ' GROUP BY v.venue_id, v.name ORDER BY publication_count DESC, v.venue_id LIMIT ?',
         tuple(params + [limit]))
