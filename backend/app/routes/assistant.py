@@ -338,6 +338,40 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
                    calculations=[_calculation(evidence)])
 
 
+def _years_joined(years: list[int]) -> str:
+    if len(years) == 1:
+        return str(years[0])
+    return ', '.join(str(year) for year in years[:-1]) + f' and {years[-1]}'
+
+
+def _most_papers_year_answer(subject: tools.Evidence | None, year_from: int | None,
+                             year_to: int | None) -> AssistantQueryResponse:
+    kind = subject.kind if subject else None
+    entity_id = int(subject.row[f'{kind}_id']) if subject else None
+    evidence = tools.publication_trend(year_from, year_to, kind, entity_id)
+    rows = evidence.row['years']
+    if not rows:
+        return _answer('insufficient_evidence', 'No dated publication records match those filters.',
+                       code='empty_result')
+    highest = max(int(row['publication_count']) for row in rows)
+    years = [int(row['year']) for row in rows if int(row['publication_count']) == highest]
+    interval = _year_phrase(year_from, year_to)
+    noun = _counted(highest, 'publication record')
+    if subject:
+        text = (f"The {'years' if len(years) > 1 else 'year'} in which {subject.row['name']} published "
+                f"the most DBLP publication records{interval} {'are' if len(years) > 1 else 'is'} "
+                f"{_years_joined(years)}, with {noun}{' each' if len(years) > 1 else ''}.")
+        sources = [_source(subject)]
+    else:
+        text = (f"The {'years' if len(years) > 1 else 'year'} with the most DBLP publication records{interval} "
+                f"{'are' if len(years) > 1 else 'is'} {_years_joined(years)}, "
+                f"with {noun}{' each' if len(years) > 1 else ''}.")
+        sources = None
+    if kind == 'author':
+        text += ' Author names may group homonyms.'
+    return _answer('answered', text, sources=sources, calculations=[_calculation(evidence)])
+
+
 def _collaborator_answer(name: str, *, count_only: bool = False) -> AssistantQueryResponse:
     found, error = _resolve('author', name)
     if error:
@@ -611,6 +645,21 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             return _answer('answered', label + ' (records without a year are excluded):\n' + '\n'.join(lines),
                            sources=[_source(subject)] if subject else None,
                            calculations=[_calculation(evidence)])
+
+        most_year = re.fullmatch(
+            r'\s*(?:in\s+|during\s+)?(?:which|what)\s+year\s+(?:did\s+(?P<subject>.+?)\s+(?:publish|have)\s+'
+            r'|(?:had|has|saw|has\s+seen)\s+)the\s+most\s+(?:papers?|publications?)'
+            + _YEAR_PHRASE + r'[?!.]*\s*$', q, re.I)
+        if most_year:
+            subject = None
+            if most_year['subject']:
+                name = most_year['subject'].strip().strip('“”"\'')
+                kind = 'venue' if _resolve_entity('venue', name) else 'author'
+                found, error = _resolve(kind, name)
+                if error:
+                    return error
+                subject = found[0]
+            return _most_papers_year_answer(subject, year_from, year_to)
 
         topic_match = re.search(r'\btitle[- ]based project classification\s*(?:for\s+)?(?:topic\s+)?[:=]?\s*[\"“]?(.+?)[\"”]?[?!.]*$', q, re.I)
         if topic_match:

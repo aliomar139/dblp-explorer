@@ -624,6 +624,26 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual([s['kind'] for s in answer['sources']], [kind])
         self.assertEqual(self.ask('Papers per year in Atlantis')['status'], 'not_found')
 
+    def test_assistant_answers_which_year_had_the_most_papers(self):
+        answer = self.ask('Which year had the most papers?')
+        self.assertEqual(answer['status'], 'answered', answer)
+        self.assertIn(f'is {self.end}, with 2 publication records', answer['answer'])
+        self.assertNotIn('2,025', answer['answer'])
+
+        by_researcher = self.ask('Which year did New Researcher publish the most papers?')
+        self.assertEqual(by_researcher['status'], 'answered', by_researcher)
+        self.assertIn(f'{self.end}, with 2 publication records', by_researcher['answer'])
+        self.assertEqual([source['href'] for source in by_researcher['sources']], ['/authors/3'])
+
+        by_venue = self.ask('Which year did Test Journal publish the most papers?')
+        self.assertEqual(by_venue['status'], 'answered', by_venue)
+        for year in (2000, self.start - 1, self.start, self.end):
+            self.assertIn(str(year), by_venue['answer'])
+        self.assertIn('1 publication record each', by_venue['answer'])
+        self.assertEqual([source['href'] for source in by_venue['sources']], ['/venues/1'])
+
+        self.assertEqual(self.ask('Which year did Atlantis publish the most papers?')['status'], 'not_found')
+
     def test_decades_match_inclusive_year_ranges(self):
         for question in ('How many papers were published', 'How many papers did New Researcher publish',
                          'Top venues'):
