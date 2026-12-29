@@ -137,6 +137,10 @@ Thank you to everyone who contributed to this version.
 - The assistant accepts the year before the venue for the papers of a researcher (#292), and "How many papers does … have in VLDB?" (#295).
 - The assistant understands "Who are the top authors in VLDB?" (#296), "5 closest coauthors of" (#298), "In which year were the most papers published?" (#297) and "How many papers were published per year?" (#299).
 - The names of CSV files keep accents and other scripts (#302).
+- "Top authors" is answered several times faster in the assistant when no summary table is used (#303).
+- The assistant compares two researchers or venues in any years (#304), and lists the newest papers of a venue (#305) and the closest coauthors of a researcher (#307) in certain years.
+- The assistant lists the first and the oldest papers of a researcher (#306), and the largest topics (#314).
+- The assistant understands "How many papers were published each year?" (#313).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
