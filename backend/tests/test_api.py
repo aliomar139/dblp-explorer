@@ -612,6 +612,22 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual(answer['sources'][0]['href'], '/venues/2')
                 self.assertEqual(answer['calculations'][0]['result']['publication_count'], count)
 
+    def test_per_year_publish_questions_match_named_trends(self):
+        for name in ('New Researcher', 'Test Journal'):
+            expected = self.ask(f'Papers per year for {name}')
+            self.assertEqual(expected['status'], 'answered', expected)
+            for question in (f'How many papers did {name} publish per year?',
+                             f'How many papers per year did {name} publish?'):
+                with self.subTest(question=question):
+                    answer = self.ask(question)
+                    self.assertEqual(answer['status'], 'answered', answer)
+                    self.assertEqual(answer['answer'], expected['answer'])
+                    self.assertEqual(answer['sources'], expected['sources'])
+
+        count = self.ask('How many papers did Test Journal publish in 2000?')
+        self.assertEqual(count['status'], 'answered', count)
+        self.assertEqual(count['calculations'][0]['result']['publication_count'], 1)
+
     def test_assistant_trend_is_about_the_named_venue_or_author(self):
         everything = self.ask('Papers per year')
         self.assertEqual(everything['status'], 'answered')
@@ -643,6 +659,17 @@ class IntelligenceAPI(TestCase):
         self.assertEqual([source['href'] for source in by_venue['sources']], ['/venues/1'])
 
         self.assertEqual(self.ask('Which year did Atlantis publish the most papers?')['status'], 'not_found')
+
+    def test_dashed_year_ranges_match_explicit_ranges(self):
+        for question in ('How many papers in Test Journal', 'Top venues'):
+            expected = self.ask(question + ' from 2000 to 2005?')
+            self.assertEqual(expected['status'], 'answered', expected)
+            for period in ('from 2000-2005', '2000-2005', 'from 2000–2005', '2000 – 2005', 'in 2000-2005'):
+                with self.subTest(question=question, period=period):
+                    answer = self.ask(f'{question} {period}?')
+                    self.assertEqual(answer['status'], 'answered', answer)
+                    self.assertEqual(answer['calculations'], expected['calculations'])
+                    self.assertEqual(answer['answer'], expected['answer'])
 
     def test_decades_match_inclusive_year_ranges(self):
         for question in ('How many papers were published', 'How many papers did New Researcher publish',
@@ -850,6 +877,12 @@ class IntelligenceAPI(TestCase):
         self.assertIn(f'New Venue has 1 distinct DBLP publication in {self.end}.', self.ask(f'How many papers in New Venue in {self.end}?')['answer'])
         self.assertIn('New Researcher has 4 distinct', self.ask('How many papers did New Researcher publish?')['answer'])
         self.assertEqual(self.ask('How many papers did Nobody Known publish?')['status'], 'not_found')
+        # "How many papers by X" reads the same as "Number of papers by X".
+        self.assertEqual(self.ask('How many papers by New Researcher?')['answer'],
+                         self.ask('Number of papers by New Researcher?')['answer'])
+        self.assertEqual(
+            self.ask(f'How many publications by New Researcher in {self.end}?')['answer'],
+            self.ask(f'Number of papers by New Researcher in {self.end}?')['answer'])
 
     def test_paper_count_year_ranges(self):
         for question, sentence in (
@@ -886,6 +919,39 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual(answer['answer'], expected['answer'])
                 self.assertEqual(answer['sources'], expected['sources'])
                 self.assertEqual(answer['calculations'], expected['calculations'])
+
+    def test_assistant_understands_top_and_closest_coauthors(self):
+        expected = self.ask('Coauthors of New Researcher')
+        self.assertEqual(expected['status'], 'answered', expected)
+        for question in ('Top coauthors of New Researcher',
+                         'Closest coauthors of New Researcher',
+                         'Top collaborators of New Researcher',
+                         'Closest collaborators of New Researcher'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['answer'], expected['answer'])
+                self.assertEqual(answer['sources'], expected['sources'])
+                self.assertEqual(answer['calculations'], expected['calculations'])
+
+    def test_assistant_top_coauthors_limits_the_list(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.executemany('INSERT INTO authors VALUES (?, ?)',
+                           [(30 + i, f'Collaborator {i}') for i in range(6)])
+            db.executemany('INSERT INTO publication_authors VALUES (4, ?)',
+                           [(30 + i,) for i in range(6)])
+        full = self.ask('Top coauthors of New Researcher')
+        self.assertEqual(full['status'], 'answered', full)
+        self.assertEqual(len(full['calculations'][0]['result']['collaborators']), 7)
+        for question in ('Top 5 coauthors of New Researcher',
+                         'Closest five coauthors of New Researcher'):
+            with self.subTest(question=question):
+                five = self.ask(question)
+                self.assertEqual(five['status'], 'answered', five)
+                listed = five['answer'].splitlines()[1:-1]
+                self.assertEqual(len(listed), 5)
+                self.assertEqual(listed, full['answer'].splitlines()[1:6])
+                self.assertEqual(five['calculations'][0]['result']['collaborators'],
+                                 full['calculations'][0]['result']['collaborators'][:5])
 
     def test_assistant_counts_distinct_coauthors_beyond_ranking_limit(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:

@@ -18,7 +18,7 @@ from ..schemas.models import AssistantCalculation, AssistantSource
 from ..services.local_query_interpreter import (
     INTERPRETER_VERSION, interpret_question,
 )
-from ..services.year_filters import DECADE_PHRASE, parse_year_filter, strip_year_filter
+from ..services.year_filters import DASHED_YEAR_RANGE, DECADE_PHRASE, parse_year_filter, strip_year_filter
 from ..services.assistant_query_planner import (
     PLANNER_VERSION, generate_grounded_answer, interpret_database_question,
 )
@@ -129,7 +129,7 @@ def _year_bounds(question: str) -> tuple[int | None, int | None]:
     return year_filter.get('year_from'), year_filter.get('year_to')
 
 
-_YEAR_FILTER = (rf'(?:{DECADE_PHRASE}|'
+_YEAR_FILTER = (rf'(?:{DECADE_PHRASE}|{DASHED_YEAR_RANGE}|'
                 r'(?:(?:from|between)\s+(?:19|20)\d{2}\s+(?:to|and|through)|in|during|since|before|after)'
                 r'\s+(?:19|20)\d{2})')
 _YEAR_PHRASE = rf'(?:\s+{_YEAR_FILTER})?'
@@ -372,7 +372,8 @@ def _most_papers_year_answer(subject: tools.Evidence | None, year_from: int | No
     return _answer('answered', text, sources=sources, calculations=[_calculation(evidence)])
 
 
-def _collaborator_answer(name: str, *, count_only: bool = False) -> AssistantQueryResponse:
+def _collaborator_answer(name: str, *, count_only: bool = False,
+                         limit: int = 10) -> AssistantQueryResponse:
     found, error = _resolve('author', name)
     if error:
         return error
@@ -382,7 +383,7 @@ def _collaborator_answer(name: str, *, count_only: bool = False) -> AssistantQue
         count = _counted(int(evidence.row['coauthor_count']), 'distinct coauthor')
         return _answer('answered', f"{author.row['name']} has {count} in DBLP. Author names may group homonyms.",
                        sources=[_source(author)], calculations=[_calculation(evidence)])
-    evidence = tools.author_collaborators(int(author.row['author_id']))
+    evidence = tools.author_collaborators(int(author.row['author_id']), limit)
     rows = evidence.row['collaborators']
     if not rows:
         return _answer('answered',
@@ -621,9 +622,17 @@ def _execute_query_uncached(req: AssistantQueryRequest):
         if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most (?:prolific|productive))\b.*\b(?:authors?|researchers?)\b|\b(?:(?:authors?|researchers?)\b.*|who\s+(?:has|have)\s+(?:the\s+)?)\bmost\s+(?:papers|publications)', lower):
             return _ranking_answer('author', q, year_from, year_to)
 
-        if re.search(r'\b(?:publication|publishing|paper)\s+trend|\bpublications?\s+per\s+year|\bpapers?\s+per\s+year', lower):
+        # A named trend can put "per year" on either side of the subject.
+        trend_subject = re.fullmatch(
+            r'how many (?:papers|publications) did (.+?) publish per year' + _YEAR_PHRASE + r'[?!.]*', q, re.I)
+        if not trend_subject:
+            trend_subject = re.fullmatch(
+                r'how many (?:papers|publications) per year did (.+?) publish' + _YEAR_PHRASE + r'[?!.]*', q, re.I)
+        if trend_subject or re.search(r'\b(?:publication|publishing|paper)\s+trend|\bpublications?\s+per\s+year|\bpapers?\s+per\s+year', lower):
             subject = None
-            subject_match = re.search(r'\b(?:trend|per\s+year)s?\s+(?:for|of|in|at|by)\s+(?!(?:19|20)\d{2}\b)(.+?)' + _YEAR_PHRASE + r'[?!.]*\s*$', q, re.I)
+            subject_match = trend_subject or re.search(
+                r'\b(?:trend|per\s+year)s?\s+(?:for|of|in|at|by)\s+(?!(?:19|20)\d{2}\b)(.+?)'
+                + _YEAR_PHRASE + r'[?!.]*\s*$', q, re.I)
             if subject_match and _has_other_condition(subject_match.group(1)):
                 name = subject_match.group(1).strip().strip('“”"\'')
                 kind = 'venue' if _resolve_entity('venue', name) else 'author'
@@ -810,12 +819,16 @@ def _execute_query_uncached(req: AssistantQueryRequest):
         collaborator_match = re.search(
             r'^\s*(?:who\s+(?:has\s+)?(?:coauthored|collaborated|worked)\s+with\s+|'
             r'(?:(?:who\s+are|show(?:\s+me)?|list)\s+(?:the\s+)?)?'
-            r'(?:coauthors|collaborators)\s+of\s+)(.+?)[?!.]*\s*$', q, re.I)
+            r'(?:(?:top|closest)(?:\s+(?P<count>[1-9]\d{0,2}|' + '|'.join(_NUMBER_WORDS) + r'))?\s+)?'
+            r'(?:co-?authors|collaborators)\s+of\s+)(?P<author>.+?)[?!.]*\s*$', q, re.I)
         if not collaborator_match:
-            collaborator_match = re.search(r'^\s*who\s+did\s+(.+?)\s+write\s+with[?!.]*\s*$', q, re.I)
+            collaborator_match = re.search(
+                r'^\s*who\s+did\s+(?P<author>.+?)\s+write\s+with[?!.]*\s*$', q, re.I)
         if collaborator_match:
-            name = collaborator_match.group(1).strip().strip('“”"\'')
-            return _collaborator_answer(name)
+            name = collaborator_match.group('author').strip().strip('“”"\'')
+            count = collaborator_match.groupdict().get('count')
+            limit = (int(count) if count.isdigit() else _NUMBER_WORDS[count.lower()]) if count else 10
+            return _collaborator_answer(name, limit=min(limit, 10))
 
         compare_match = re.search(r'^\s*compare\s+(?:(authors?|researchers?|venues?)\s+)?(.+?)\s+(?:vs\.?|and)\s+(.+?)(?:\s+from\s+(19\d{2}|20\d{2})\s+(?:to|through)\s+(19\d{2}|20\d{2}))?[?!.]*\s*$', q, re.I)
         kind = None
@@ -882,7 +895,7 @@ def _execute_query_uncached(req: AssistantQueryRequest):
 
         author_match = re.search(
             r'^\s*(?:how\s+(?:many|much)\s+(?:papers|publications)\s+'
-            r'(?:(?:does|do|did)\s+|(?:has|have)\s+)?|'
+            r'(?:by\s+|(?:does|do|did)\s+|(?:has|have)\s+)?|'
             r'(?:number|count)\s+of\s+(?:papers|publications)\s+(?:for|by|of)\s+|'
             r'(?:papers|publications)\s+by\s+|author\s*:\s*|'
             r'find author\s+|look up author\s+)(.+?)'
