@@ -14,11 +14,6 @@ export type Column<T> = {
 }
 type Sort = { key: string; order: 'asc' | 'desc' }
 
-export function nextSortOrder(current: Sort | undefined, key: string, numeric = false): Sort['order'] {
-  if (current?.key === key) return current.order === 'asc' ? 'desc' : 'asc'
-  return numeric ? 'desc' : 'asc'
-}
-
 export function PastLastPage({ onFirstPage }: { onFirstPage: () => void }) {
   return (
     <Empty>
@@ -73,7 +68,7 @@ export function DataTable<T>({ rows, columns, rowKey, caption, sort, onSort }: {
   caption: string
   /** Give both when the server sorts. */
   sort?: Sort
-  onSort?: (key: string, order: Sort['order']) => void
+  onSort?: (key: string) => void
 }) {
   const [local, setLocal] = useState<Sort>()
   const [page, setPage] = useState(0)
@@ -91,12 +86,10 @@ export function DataTable<T>({ rows, columns, rowKey, caption, sort, onSort }: {
     })
   }, [rows, columns, local, onSort])
 
-  const change = (column: Column<T>) => {
-    const { key, numeric } = column
-    const order = nextSortOrder(current, key, numeric)
+  const change = (key: string) => {
     setPage(0)
-    if (onSort) onSort(key, order)
-    else setLocal({ key, order })
+    if (onSort) onSort(key)
+    else setLocal({ key, order: local?.key === key && local.order === 'desc' ? 'asc' : 'desc' })
   }
 
   const paged = !onSort && rows.length > 20
@@ -114,7 +107,7 @@ export function DataTable<T>({ rows, columns, rowKey, caption, sort, onSort }: {
               {columns.map(c => (
                 <th key={c.key} scope="col" className={cell(c)} aria-sort={current?.key === c.key ? (current.order === 'asc' ? 'ascending' : 'descending') : undefined}>
                   {c.value ? (
-                    <button type="button" className="sort" onClick={() => change(c)}>
+                    <button type="button" className="sort" onClick={() => change(c.key)}>
                       {c.label}<svg aria-hidden="true" viewBox="0 0 8 12" width="8" height="12"><path d="M4 1 7 5H1z" /><path d="M4 11 1 7h6z" /></svg>
                     </button>
                   ) : c.label}
