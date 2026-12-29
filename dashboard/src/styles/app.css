@@ -208,6 +208,8 @@ td a { text-decoration-color: transparent; }
 .pagination label { display: flex; align-items: center; gap: 8px; }
 .pagination :is(button, select, input) { height: 32px; font-size: 13px; }
 .pagination input { width: 84px; }
+/* Keep the buttons under the pointer when leaving the page field shows a hint. */
+.pagination [role="status"] { flex-basis: 100%; text-align: right; color: var(--text); }
 
 .heatmap { min-width: 860px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .heatmap th { padding: 0 4px 8px; font-size: 12px; text-align: center; }
@@ -345,6 +347,7 @@ h3 + .bar-list { margin-top: 12px; }
   .record-topic { display: none; }
   .search-results small { max-width: 38%; }
   .pagination > span:first-child { flex: 1 0 100%; }
+  .pagination [role="status"] { text-align: left; }
   th, td { padding-right: 16px; }
   .network-tools button[aria-label] { width: 40px; }
 }
@@ -369,8 +372,11 @@ h3 + .bar-list { margin-top: 12px; }
 @media print {
   :root { --bg: #fff; --text: #000; }
   .sidebar, .actions, .search, .filters, .pagination, .chart-tools, .more, .view-choice, .network-tools, .footer, .section-action, .skip-link { display: none !important; }
+  /* The lazy profile network may not have loaded when printing starts. */
+  #collaboration-graph:not(:has(.network, .profile-network-empty)) { display: none; }
   .app { display: block; }
   main { max-width: none; padding: 0; }
   .records li, .rank-list li, tr, .cards > li { break-inside: avoid; }
   a { text-decoration: none; }
+  .bar-list i, .bar-list b, .type-mark { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

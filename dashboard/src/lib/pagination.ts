@@ -1,5 +1,10 @@
 export const pageSizes = [10, 20, 50, 100]
 
+export function pageNumber(value: string, pages: number): number | undefined {
+  const n = Number(value)
+  return Number.isInteger(n) && n >= 1 && n <= pages ? n : undefined
+}
+
 export function readPagination(filters: { limit: string; offset: string }, maxOffset = Number.MAX_SAFE_INTEGER) {
   const limit = Number(filters.limit), offset = Number(filters.offset)
   return {

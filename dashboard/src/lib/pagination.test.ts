@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { readPagination, visiblePage } from './pagination'
+import { pageNumber, readPagination, visiblePage } from './pagination'
 
 test('keeps supported page sizes and valid offsets', () => {
   for (const limit of [10, 20, 50, 100]) {
@@ -32,4 +32,17 @@ test('the last page stays only while another page of the same search loads', () 
   expect(visiblePage('vldb', { error: 'Failed to fetch' }, last)).toBeUndefined()
   expect(visiblePage('vldb', {}, { search: 'vldb', page: empty })).toBeUndefined()
   expect(visiblePage('vldb', {})).toBeUndefined()
+})
+
+test('a jump accepts whole pages including the first and last', () => {
+  expect(pageNumber('1', 474)).toBe(1)
+  expect(pageNumber('474', 474)).toBe(474)
+  expect(pageNumber('1', 1)).toBe(1)
+})
+
+test('an invalid page does not select a different page', () => {
+  for (const value of ['99999', '475', '0', '-2', '2.5', '']) {
+    expect(pageNumber(value, 474)).toBeUndefined()
+  }
+  expect(pageNumber('2', 1)).toBeUndefined()
 })
