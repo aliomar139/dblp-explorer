@@ -141,6 +141,9 @@ Thank you to everyone who contributed to this version.
 - The assistant compares two researchers or venues in any years (#304), and lists the newest papers of a venue (#305) and the closest coauthors of a researcher (#307) in certain years.
 - The assistant lists the first and the oldest papers of a researcher (#306), and the largest topics (#314).
 - The assistant understands "How many papers were published each year?" (#313).
+- The buttons and checkboxes of the Topics page are left out when you print it (#301).
+- The assistant lists the main venues of a researcher, also in certain years (#324).
+- The assistant understands "How many papers has … published in VLDB?" and "Papers by … in VLDB" (#325), and "How many papers does … have with …?" (#326).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
