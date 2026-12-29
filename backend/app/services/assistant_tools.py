@@ -269,6 +269,21 @@ def venue_ranking(limit: int = 10, year_from: int | None = None,
                     'Distinct DBLP publication count, descending; venue ID breaks ties', filters)
 
 
+def topic_ranking(limit: int = 10) -> Evidence:
+    """Rank project topics by the stored count shown on the Topics page."""
+    limit = min(max(int(limit), 1), 10)
+    require_fields('topics', {'topic_id', 'topic_name', 'publication_count'},
+                   label=TITLE_CLASSIFICATION_LABEL)
+    rows = _select(
+        'SELECT topic_id, topic_name, publication_count FROM topics '
+        'WHERE publication_count IS NOT NULL '
+        'ORDER BY publication_count DESC, topic_id LIMIT ?', (limit,))
+    return Evidence('ranking', {'topics': rows},
+                    'Stored topic publication count, descending; topic ID breaks ties; '
+                    f'label: {TITLE_CLASSIFICATION_LABEL}',
+                    {'limit': limit, 'classification_label': TITLE_CLASSIFICATION_LABEL})
+
+
 def author_ranking(limit: int = 10, year_from: int | None = None,
                    year_to: int | None = None, *, venue_id: int | None = None) -> Evidence:
     limit = min(max(int(limit), 1), 10)
