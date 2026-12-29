@@ -138,7 +138,7 @@ _GENERAL_WORDS = frozenset(
     'a all an and are at by can count database dataset dblp descending did do does find for get give had has have highest i in is '
     'biggest journal journals largest list me most number of on order overall paper papers per please productive prolific publication '
     'publications publish published publishes publishing rank ranked ranking researcher researchers author authors '
-    'show tell the their there these top total venue venues volume was were what which who whose with written wrote '
+    'show tell the their there these top topic topics total venue venues volume was were what which who whose with written wrote '
     'year years you'.split())
 _NUMBER_WORDS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
                  'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10}
@@ -148,10 +148,11 @@ _NUMBER_WORDS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
 _RANKING_NUMBER_WORD = re.compile(
     rf'\b(?:top|rank(?:ing|ed)?|which|show|list|find|give|get|me|the|of)[\s-]+'
     rf'({"|".join(_NUMBER_WORDS)})\s+(?:most\s+(?:prolific|productive)\s+|largest\s+|biggest\s+|top\s+)?'
-    r'(?:venues?|journals?|authors?|researchers?)\b'
+    r'(?:venues?|journals?|authors?|researchers?|topics?)\b'
     rf'|^\s*({"|".join(_NUMBER_WORDS)})\s+(?:most\s+(?:prolific|productive)\s+(?:authors?|researchers?)'
-    r'|(?:venues?|journals?|authors?|researchers?)\s+with\s+the\s+most\s+(?:papers|publications)'
-    r'|(?:largest|biggest)\s+(?:venues?|journals?)|top\s+(?:venues?|journals?|authors?|researchers?))\b', re.I)
+    r'|(?:venues?|journals?|authors?|researchers?|topics?)\s+with\s+the\s+most\s+(?:papers|publications)'
+    r'|(?:largest|biggest)\s+(?:venues?|journals?|topics?)'
+    r'|top\s+(?:venues?|journals?|authors?|researchers?|topics?))\b', re.I)
 
 
 def _has_other_condition(question: str) -> bool:
@@ -307,7 +308,7 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
                     year_to: int | None, venue: tools.Evidence | None = None) -> AssistantQueryResponse:
     # Only a count attached to the ranked noun can set the limit, never a year filter.
     match = re.search(r'\b([1-9]\d{0,2})\s+(?:(?:most\s+(?:prolific|productive)|largest|biggest)\s+)?'
-                      r'(?:venues?|journals?|authors?|researchers?)\b', question, re.I)
+                      r'(?:venues?|journals?|authors?|researchers?|topics?)\b', question, re.I)
     word_match = _RANKING_NUMBER_WORD.search(question)
     if match:
         requested = int(match.group(1))
@@ -323,6 +324,10 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
         location = f" in {venue.row['name']}" if venue else ''
         label = f'Authors ranked by verified DBLP publication count{location}{interval} (name identity may be ambiguous)'
         unit = 'distinct publication'
+    elif kind == 'topic':
+        evidence = tools.topic_ranking(limit)
+        label = 'Top topics by number of papers'
+        unit = 'paper'
     else:
         evidence = tools.venue_ranking(limit, year_from, year_to)
         label = f'Top venues by verified DBLP publication count{interval}'
@@ -335,7 +340,11 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
     lines = [label + ':']
     for i, row in enumerate(rows, 1):
         count = int(row['publication_count'])
-        lines.append(f"{i}. {row['name']} — {count:,} {unit}{'' if count == 1 else 's'}")
+        name = row['topic_name'] if kind == 'topic' else row['name']
+        lines.append(f"{i}. {name} — {count:,} {unit}{'' if count == 1 else 's'}")
+    if kind == 'topic':
+        lines.append('Topics are matched from words in paper titles, '
+                     'because DBLP does not record topics.')
     sources = [_source(tools.Evidence(kind, row)) for row in rows]
     if venue:
         sources.append(_source(venue))
@@ -644,6 +653,11 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 return error or _ranking_answer('author', q, year_from, year_to, venue=found[0])
             if not general:
                 return error
+
+        # Topic counts are the stored totals from the Topics page, with no
+        # year filter, so a year in the question must not be dropped here.
+        if general and year_from is None and year_to is None and re.search(r'\b(?:top|rank(?:ing|ed)?|most|largest|biggest)\b.*\btopics?\b|\btopics?\b.*\bmost\s+(?:papers|publications)', lower):
+            return _ranking_answer('topic', q, year_from, year_to)
 
         if general and re.search(r'\b(?:top|rank(?:ing|ed)?|most|largest|biggest)\b.*\b(?:venues?|journals?)\b|\b(?:venues?|journals?)\b.*\bmost\s+(?:papers|publications)', lower):
             return _ranking_answer('venue', q, year_from, year_to)
