@@ -628,9 +628,12 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                        code='invalid_year_range')
     try:
         general = not _has_other_condition(q)
+        ranking_count = rf'(?:(?:[1-9]\d{{0,2}}|{"|".join(_NUMBER_WORDS)})\s+)?'
         authors_in_venue = re.fullmatch(
-            rf'top\s+(?:(?:[1-9]\d{{0,2}}|{"|".join(_NUMBER_WORDS)})\s+)?'
-            rf'(?:authors?|researchers?)\s+(?!{_YEAR_FILTER}[?!.]*$)in\s+(.+?)(?:\s+{_YEAR_FILTER}[?!.]*)?', q, re.I)
+            rf'(?:who\s+are\s+(?:the\s+)?)?'
+            rf'(?:top\s+{ranking_count}|{ranking_count}most\s+(?:prolific|productive)\s+)'
+            rf'(?:authors?|researchers?)\s+(?!{_YEAR_FILTER}[?!.]*$)(?:in|at)\s+(.+?)'
+            rf'(?:\s+{_YEAR_FILTER}[?!.]*)?', q, re.I)
         if authors_in_venue:
             name = authors_in_venue.group(1).strip()
             # A question mark can belong to a venue name. Try the full name first.
