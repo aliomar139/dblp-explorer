@@ -147,10 +147,10 @@ _NUMBER_WORDS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
 # condition the plain ranking must not silently ignore.
 _RANKING_NUMBER_WORD = re.compile(
     rf'\b(?:top|rank(?:ing|ed)?|which|show|list|find|give|get|me|the|of)[\s-]+'
-    rf'({"|".join(_NUMBER_WORDS)})\s+(?:most\s+prolific\s+|largest\s+|top\s+)?'
+    rf'({"|".join(_NUMBER_WORDS)})\s+(?:most\s+(?:prolific|productive)\s+|largest\s+|biggest\s+|top\s+)?'
     r'(?:venues?|journals?|authors?|researchers?)\b'
-    rf'|^\s*({"|".join(_NUMBER_WORDS)})\s+(?:most\s+prolific\s+(?:authors?|researchers?)'
-    r'|top\s+(?:venues?|journals?|authors?|researchers?))\b', re.I)
+    rf'|^\s*({"|".join(_NUMBER_WORDS)})\s+(?:most\s+(?:prolific|productive)\s+(?:authors?|researchers?)'
+    r'|(?:largest|biggest)\s+(?:venues?|journals?)|top\s+(?:venues?|journals?|authors?|researchers?))\b', re.I)
 
 
 def _has_other_condition(question: str) -> bool:

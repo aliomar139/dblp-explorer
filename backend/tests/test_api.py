@@ -665,6 +665,8 @@ class IntelligenceAPI(TestCase):
                 self.assertEqual(answer['calculations'], self.ask(digits)['calculations'])
         for question, limit in (('Which five venues published the most papers?', 5),
                                 ('Five most prolific authors', 5), ('Top five largest venues', 5),
+                                ('Five biggest venues', 5), ('Three most productive authors', 3),
+                                ('The three most productive researchers', 3),
                                 ('Top five venues in 2000', 5)):
             with self.subTest(question=question):
                 answer = self.ask(question)
