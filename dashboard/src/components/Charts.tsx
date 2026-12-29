@@ -153,7 +153,7 @@ export function SmallMultiples({ groups, from, to, onRemove }: { groups: { id: n
         <li key={g.id}>
           <header>
             <a href={`/topics/${g.id}`}>{g.name}</a>
-            {groups.length > 1 && <button type="button" className="plain" aria-label={`Remove ${g.name} from the comparison`} onClick={() => onRemove(g.id)}>Remove</button>}
+            {groups.length > 1 && <button type="button" className="plain print-hide" aria-label={`Remove ${g.name} from the comparison`} onClick={() => onRemove(g.id)}>Remove</button>}
           </header>
           <div style={{ height: 120 }} role="group" aria-label={`Papers per year in ${g.name}`}>
             <ResponsiveContainer width="100%" height="100%">

@@ -371,7 +371,7 @@ h3 + .bar-list { margin-top: 12px; }
 
 @media print {
   :root { --bg: #fff; --text: #000; }
-  .sidebar, .actions, .search, .filters, .pagination, .chart-tools, .more, .view-choice, .network-tools, .footer, .section-action, .skip-link { display: none !important; }
+  .sidebar, .actions, .search, .filters, .pagination, .chart-tools, .more, .view-choice, .network-tools, .footer, .section-action, .skip-link, .print-hide { display: none !important; }
   /* The lazy profile network may not have loaded when printing starts. */
   #collaboration-graph:not(:has(.network, .profile-network-empty)) { display: none; }
   .app { display: block; }

@@ -51,7 +51,7 @@ export default function Topics() {
       </div>}>
         {!topics.data ? <Loading {...topics} lines={10} /> : (
           <DataTable<Topic> rows={shown} rowKey={t => t.topic_id} caption="Topics" columns={[
-            { key: 'chart', label: 'Chart', render: t => {
+            { key: 'chart', label: 'Chart', className: 'print-hide', render: t => {
               const on = chosen.includes(t.topic_id)
               return <input type="checkbox" aria-label={`Show ${t.topic_name} in the charts`} checked={on} disabled={on ? chosen.length === 1 : chosen.length >= MAX_TOPICS} onChange={() => toggle(t.topic_id)} />
             } },

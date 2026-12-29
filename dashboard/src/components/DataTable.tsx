@@ -11,6 +11,8 @@ export type Column<T> = {
   numeric?: boolean
   /** Hidden on phones, where the table would otherwise scroll sideways. */
   wide?: boolean
+  /** Extra class on the heading and cells of this column. */
+  className?: string
 }
 type Sort = { key: string; order: 'asc' | 'desc' }
 
@@ -102,7 +104,7 @@ export function DataTable<T>({ rows, columns, rowKey, caption, sort, onSort }: {
   const paged = !onSort && rows.length > 20
   const offset = Math.min(page * size, Math.max(0, Math.ceil(rows.length / size) - 1) * size)
   const visible = paged ? ordered.slice(offset, offset + size) : ordered
-  const cell = (c: Column<T>) => [c.numeric && 'numeric', c.wide && 'wide'].filter(Boolean).join(' ') || undefined
+  const cell = (c: Column<T>) => [c.numeric && 'numeric', c.wide && 'wide', c.className].filter(Boolean).join(' ') || undefined
 
   return (
     <>
