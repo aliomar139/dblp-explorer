@@ -134,6 +134,10 @@ Thank you to everyone who contributed to this version.
 - The assistant lists the researchers with the most papers in a venue, as in "Top authors in VLDB" (#278).
 - The assistant lists the newest papers of a venue (#288) and says how many topics there are (#291).
 - The assistant understands "Five venues with the most papers" (#289).
+- The assistant accepts the year before the venue for the papers of a researcher (#292), and "How many papers does … have in VLDB?" (#295).
+- The assistant understands "Who are the top authors in VLDB?" (#296), "5 closest coauthors of" (#298), "In which year were the most papers published?" (#297) and "How many papers were published per year?" (#299).
+- The buttons and checkboxes of the Topics page are left out when you print it (#301).
+- The names of CSV files keep accents and other scripts (#302).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
