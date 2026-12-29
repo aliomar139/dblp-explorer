@@ -5,6 +5,7 @@ import { DataTable, Pagination, PastLastPage, type Column } from '../components/
 import { Choice, Loading, PageHeader, Section } from '../components/Page'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useResource } from '../hooks/useResource'
+import { useVisiblePage } from '../hooks/useVisiblePage'
 import { nameFilter } from '../lib/filterValues'
 import { full, percent } from '../lib/format'
 import { navigate } from '../lib/navigate'
@@ -75,6 +76,7 @@ function Growth({ filters, onChange }: { filters: typeof DEFAULTS; onChange: (ch
   const { offset, limit } = growth
   const largest = useResource('venues:growth:chart', s => api.venueGrowth({ sort: 'recent_publications', order: 'desc', limit: 100, minimum_historical: MINIMUM_EARLIER }, s))
   const state = useResource(`venues:growth:${sort.key}:${sort.order}:${offset}:${limit}`, s => api.venueGrowth({ sort: sort.key, order: sort.order, offset, limit, minimum_historical: MINIMUM_EARLIER }, s))
+  const page = useVisiblePage('venues:growth', state)
   const d = largest.data
   if (!d) return <Loading {...largest} lines={10} />
   const recent = `${d.recent_start} to ${d.recent_end}`, earlier = `before ${d.recent_start}`
@@ -90,10 +92,10 @@ function Growth({ filters, onChange }: { filters: typeof DEFAULTS; onChange: (ch
           { label: recent, value: r => r.recent_publications },
           { label: 'Change (%)', value: r => r.growth_rate },
         ]} />}>
-        {!state.data ? <Loading {...state} lines={10} />
-          : state.data.total > 0 && offset >= state.data.total ? <PastLastPage onFirstPage={() => onChange({ offset: '0' })} />
-          : <>
-          <DataTable rows={state.data.items} rowKey={r => r.id} caption="Venues by growth" sort={sort}
+        {!page ? <Loading {...state} lines={10} />
+          : page.total > 0 && offset >= page.total ? <PastLastPage onFirstPage={() => onChange({ offset: '0' })} />
+          : <div aria-busy={!state.data}>
+          <DataTable rows={page.items} rowKey={r => r.id} caption="Venues by growth" sort={sort}
             onSort={key => onChange({ sort: key as SortKey, order: sort.key === key && sort.order === 'desc' ? 'asc' : 'desc', offset: '0' })}
             columns={[
               { key: 'name', label: 'Venue', render: r => <a href={`/venues/${r.id}`}>{r.name}</a>, value: r => r.name },
@@ -101,8 +103,8 @@ function Growth({ filters, onChange }: { filters: typeof DEFAULTS; onChange: (ch
               { key: 'recent_publications', label: recent, render: r => full(r.recent_publications), value: r => r.recent_publications, numeric: true },
               { key: 'growth_rate', label: 'Change', render: r => percent(r.growth_rate), value: r => r.growth_rate, numeric: true },
             ]} />
-          <Pagination label="venues by growth" total={state.data.total} offset={offset} limit={limit} onChange={(o, l) => onChange({ offset: String(o), limit: String(l) })} />
-        </>}
+          <Pagination label="venues by growth" total={page.total} offset={offset} limit={limit} onChange={(o, l) => onChange({ offset: String(o), limit: String(l) })} />
+        </div>}
       </Section>
     </>
   )
