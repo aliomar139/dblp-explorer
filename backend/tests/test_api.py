@@ -922,6 +922,48 @@ class IntelligenceAPI(TestCase):
                 self.assertIn('words in paper titles', answer['answer'])
                 self.assertIn('DBLP does not record topics', answer['answer'])
 
+    def test_assistant_lists_largest_topics(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.executemany(
+                'INSERT INTO topics(topic_id, topic_name, category, description, publication_count) '
+                'VALUES (?, ?, ?, ?, ?)',
+                [(10 + i, f'Topic {chr(65 + i)}', 'Test', 'Test topic', 20 - i) for i in range(7)]
+                + [(30, 'Tied Topic', 'Test', 'Test topic', 8)])
+        page = self.get('/api/topics?sort=publication_count&order=desc&limit=10')
+        expected = [(topic['topic_name'], topic['publication_count']) for topic in page]
+        self.assertEqual(len(expected), 10)
+        self.assertEqual(expected[-2:], [('Computer Vision', 8), ('Tied Topic', 8)])
+
+        for question in ('Top topics', 'Largest topics'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                rows = answer['calculations'][0]['result']['topics']
+                self.assertEqual([(row['topic_name'], row['publication_count']) for row in rows],
+                                 expected)
+                self.assertEqual([source['id'] for source in answer['sources']],
+                    [topic['topic_id'] for topic in page])
+                self.assertTrue(all(source['kind'] == 'topic' for source in answer['sources']))
+                for index, (name, count) in enumerate(expected, 1):
+                    self.assertIn(f'{index}. {name} — {count:,} papers', answer['answer'])
+                self.assertIn('matched from words in paper titles', answer['answer'])
+                self.assertIn('DBLP does not record topics', answer['answer'])
+
+        for question in ('Top 5 topics', 'Top five topics'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                calculation = answer['calculations'][0]
+                self.assertEqual(calculation['filters']['limit'], 5)
+                self.assertEqual(
+                    [(row['topic_name'], row['publication_count'])
+                     for row in calculation['result']['topics']],
+                    expected[:5])
+
+        for question in ('Top topics about databases', 'Top topics in 2000'):
+            with self.subTest(question=question):
+                self.assertNotEqual(self.ask(question)['status'], 'answered')
+
     def test_assistant_counts_researchers_and_venues_in_the_dataset(self):
         overview = self.get('/api/overview')
         for question, entity, total in (
