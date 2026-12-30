@@ -385,6 +385,22 @@ class IntelligenceAPI(TestCase):
         self.assertEqual([(r['topic_id'], r['publication_count']) for r in rows],
                          [(1, 5)] + [(i, 4) for i in range(6, 14)] + [(3, 3)])
         self.assertEqual(rows[1]['topic_name'], 'Topic 6')
+        for question in ('Top topics in Test Journal', 'Main topics of Test Journal?'):
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                calculation = answer['calculations'][0]
+                self.assertEqual(calculation['result']['topics'], rows)
+                self.assertEqual(calculation['filters']['venue_id'], 1)
+                self.assertIn('/venues/1', [s['href'] for s in answer['sources']])
+                self.assertIn('words in paper titles', answer['answer'])
+                self.assertIn('2. Topic 6 — 4 papers', answer['answer'])
+
+    def test_venue_topic_ranking_requires_a_known_venue_and_no_year(self):
+        self.assertEqual(self.ask('Main topics of Missing Journal')['status'], 'not_found')
+        self.assertEqual(self.ask('Top topics in Empty Venue')['status'], 'insufficient_evidence')
+        for question in ('Top topics in 2005', 'Top topics in Test Journal in 2005'):
+            self.assertNotEqual(self.ask(question)['status'], 'answered')
 
     def test_empty_venue(self):
         v = self.get('/api/venues/3')

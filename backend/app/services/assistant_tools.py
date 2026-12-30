@@ -318,6 +318,22 @@ def venue_ranking(limit: int = 10, year_from: int | None = None,
                     'Distinct DBLP publication count, descending; venue ID breaks ties', filters)
 
 
+def venue_topic_ranking(venue_id: int, limit: int = 10) -> Evidence:
+    """Match the venue page's stored title classifications and tie order."""
+    limit = min(max(int(limit), 1), 10)
+    require_fields('venue_topics', {'venue_id', 'topic_id', 'publication_count'},
+                   label=TITLE_CLASSIFICATION_LABEL)
+    require_fields('topics', {'topic_id', 'topic_name'}, label=TITLE_CLASSIFICATION_LABEL)
+    rows = _select(
+        'SELECT t.topic_id, t.topic_name, vt.publication_count '
+        'FROM venue_topics vt JOIN topics t USING(topic_id) WHERE vt.venue_id = ? '
+        'ORDER BY vt.publication_count DESC, t.topic_id LIMIT ?', (venue_id, limit))
+    return Evidence('ranking', {'topics': rows},
+                    'Stored venue topic publication count, descending; topic ID breaks ties; '
+                    f'label: {TITLE_CLASSIFICATION_LABEL}',
+                    {'venue_id': venue_id, 'limit': limit, 'classification_label': TITLE_CLASSIFICATION_LABEL})
+
+
 def topic_ranking(limit: int = 10) -> Evidence:
     """Rank project topics by the stored count shown on the Topics page."""
     limit = min(max(int(limit), 1), 10)

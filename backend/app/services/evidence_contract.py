@@ -28,6 +28,8 @@ VERIFIED_REPAIRED_SUMMARY_FIELDS = MappingProxyType({
 CLASSIFICATION_FIELDS = MappingProxyType({
     # publication_count is the stored title-keyword match count the Topics page shows.
     "topics": frozenset({"topic_id", "topic_name", "category", "publication_count"}),
+    # Only the counts used by the venue page, never the stored share.
+    "venue_topics": frozenset({"venue_id", "topic_id", "publication_count"}),
     "topic_keywords": frozenset({"topic_id", "keyword"}),
 })
 # Recompute classifications with literal, case-insensitive title substring matching.
@@ -38,7 +40,7 @@ EXCLUDED_TABLES = frozenset({
     "paper_citation_lineage", "topic_forecast_signals", "external_ecosystem_metadata",
     "paper_embeddings", "author_embeddings", "topic_embeddings", "author_momentum",
     "field_statistics", "research_fields", "publication_topics", "topic_year_stats",
-    "author_topics", "venue_topics", "author_collaboration", "author_collaboration_dashboard",
+    "author_topics", "author_collaboration", "author_collaboration_dashboard",
     "author_collaboration_dashboard_named", "author_stats", "venue_stats",
     "publication_year_stats", "dashboard_summary", "top_authors", "raw_publications",
 })

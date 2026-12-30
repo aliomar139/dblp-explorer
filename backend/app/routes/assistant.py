@@ -352,8 +352,11 @@ def _ranking_answer(kind: str, question: str, year_from: int | None,
         label = f'Authors ranked by verified DBLP publication count{location}{interval} (name identity may be ambiguous)'
         unit = 'distinct publication'
     elif kind == 'topic':
-        evidence = tools.topic_ranking(limit)
+        evidence = (tools.venue_topic_ranking(int(venue.row['venue_id']), limit)
+                    if venue else tools.topic_ranking(limit))
         label = 'Top topics by number of papers'
+        if venue:
+            label += f" in {venue.row['name']}"
         unit = 'paper'
     else:
         evidence = tools.venue_ranking(limit, year_from, year_to,
@@ -716,6 +719,14 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             # "Which venues have the most papers published?" names no author.
             if not general:
                 return error
+
+        venue_topics = re.fullmatch(r'(?:top|main)\s+topics\s+(?:in|of)\s+(.+)', q, re.I)
+        if venue_topics and year_from is None and year_to is None:
+            name = venue_topics.group(1).strip()
+            found, error = _resolve('venue', name.strip('“”"'))
+            if not found and name.endswith(('?', '!', '.')):
+                found, error = _resolve('venue', name.rstrip('?!.').strip('“”"'))
+            return error or _ranking_answer('topic', q, None, None, venue=found[0])
 
         # Topic counts are the stored totals from the Topics page, with no
         # year filter, so a year in the question must not be dropped here.
