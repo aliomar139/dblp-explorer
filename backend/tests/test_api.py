@@ -1247,6 +1247,18 @@ class IntelligenceAPI(TestCase):
             self.assertEqual(answer['sources'][0]['href'], '/authors/3')
             self.assertEqual(answer['calculations'][0]['result']['coauthor_count'], 12)
 
+    def test_coauthor_count_by_period(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("UPDATE authors SET name='Example Author' WHERE author_id=1")
+        for verb, period, count in [('does', f'since {self.start}', 2),
+                                    ('did', f'in {self.end}', 1),
+                                    ('does', f'from {self.start - 1} to {self.start}', 1),
+                                    ('did', 'in 1990', 0)]:
+            answer = self.ask(f'How many coauthors {verb} Example Author have {period}?')
+            self.assertEqual(answer['status'], 'answered', answer)
+            self.assertIn(period.split()[-1], answer['answer'])
+            self.assertEqual(answer['calculations'][0]['result']['coauthor_count'], count)
+
     def test_assistant_coauthor_count_requires_one_author(self):
         solo = self.ask('How many coauthors does Solo Researcher have?')
         self.assertIn('0 distinct coauthors', solo['answer'])

@@ -400,9 +400,9 @@ def _collaborator_answer(name: str, *, count_only: bool = False,
         return error
     author = found[0]
     if count_only:
-        evidence = tools.coauthor_count(int(author.row['author_id']))
+        evidence = tools.coauthor_count(int(author.row['author_id']), year_from=year_from, year_to=year_to)
         count = _counted(int(evidence.row['coauthor_count']), 'distinct coauthor')
-        return _answer('answered', f"{author.row['name']} has {count} in DBLP. Author names may group homonyms.",
+        return _answer('answered', f"{author.row['name']} has {count} in DBLP{_year_phrase(year_from, year_to)}. Author names may group homonyms.",
                        sources=[_source(author)], calculations=[_calculation(evidence)])
     interval = _year_phrase(year_from, year_to)
     evidence = tools.author_collaborators(int(author.row['author_id']), limit,
@@ -939,10 +939,11 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                            calculations=[_calculation(evidence)])
 
         count_match = re.fullmatch(
-            r'\s*how\s+many\s+(?:co-?authors|collaborators)\s+does\s+(.+?)\s+have[?!.]*\s*', q, re.I)
+            r'\s*how\s+many\s+(?:co-?authors|collaborators)\s+(?:does|did)\s+(.+?)\s+have' + _YEAR_PHRASE + r'[?!.]*\s*', q, re.I)
         if count_match:
             name = count_match.group(1).strip().strip('“”"\'')
-            return _collaborator_answer(name, count_only=True)
+            start, end = _year_bounds(q[count_match.end(1):])
+            return _collaborator_answer(name, count_only=True, year_from=start, year_to=end)
 
         list_size = r'[1-9]\d{0,2}|' + '|'.join(_NUMBER_WORDS)
         collaborator_match = re.search(

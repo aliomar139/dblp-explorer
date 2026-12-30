@@ -418,18 +418,36 @@ def shared_publications(author_a: int, author_b: int, limit: int = 10, *,
                     'Distinct publication records shared by the two matched author IDs', filters)
 
 
-def coauthor_count(author_id: int) -> Evidence:
+def coauthor_count(author_id: int, *, year_from: int | None = None,
+                   year_to: int | None = None) -> Evidence:
     """Count each other author once across all papers shared with this author."""
     require_fields('publication_authors', {'publication_id', 'author_id'})
+    filters = {'author_id': author_id, 'qualification': AUTHOR_IDENTITY_NOTE}
+    params = [author_id]
+    period = ''
+    join = ''
+    if year_from is not None or year_to is not None:
+        require_fields('publications', {'publication_id', 'year'})
+        join = 'JOIN publications p ON p.publication_id=pa.publication_id '
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise ValueError('The starting year must not exceed the ending year')
+    if year_from is not None:
+        period += ' AND p.year >= ?'
+        params.append(year_from)
+        filters['year_from_inclusive'] = year_from
+    if year_to is not None:
+        period += ' AND p.year <= ?'
+        params.append(year_to)
+        filters['year_to_inclusive'] = year_to
     row = _select(
         'SELECT count(DISTINCT pb.author_id) AS coauthor_count '
         'FROM publication_authors pa '
         'JOIN publication_authors pb ON pb.publication_id=pa.publication_id '
-        'WHERE pa.author_id=? AND pb.author_id<>pa.author_id',
-        (author_id,))[0]
+        + join + 'WHERE pa.author_id=? AND pb.author_id<>pa.author_id' + period,
+        tuple(params))[0]
     return Evidence('calculation', row,
                     'Distinct author IDs sharing a publication with the resolved author, excluding that author',
-                    {'author_id': author_id, 'qualification': AUTHOR_IDENTITY_NOTE})
+                    filters)
 
 
 def author_collaborators(author_id: int, limit: int = 10, *,
