@@ -131,6 +131,7 @@ Thank you to everyone who contributed to this version.
 - The assistant understands "How many papers by" (#272), "How many papers did VLDB publish per year?" (#273), and "Top 5 coauthors of" and "Closest coauthors of" (#277).
 - The assistant accepts year ranges with a dash, as in "Top venues 2000-2005" (#274).
 - The assistant answers which year had the most papers, for all of DBLP, a venue or a researcher (#276).
+- The assistant answers how many books and theses there are, also by year (#342).
 - The assistant lists the researchers with the most papers in a venue, as in "Top authors in VLDB" (#278).
 - The assistant lists the newest papers of a venue (#288) and says how many topics there are (#291).
 - The assistant understands "Five venues with the most papers" (#289).
