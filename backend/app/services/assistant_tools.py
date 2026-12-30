@@ -213,17 +213,22 @@ def corpus_count(year_from: int | None = None, year_to: int | None = None,
     has_years = bool(conditions)
     fields = {'publication_id', 'year'} if has_years else {'publication_id'}
     if paper_type is not None:
-        record_type = {'conference': 'inproceedings', 'journal': 'article'}[paper_type]
+        record_types = {
+            'conference': ('inproceedings',),
+            'journal': ('article',),
+            'book': ('book',),
+            'thesis': ('phdthesis', 'mastersthesis'),
+        }[paper_type]
         fields.add('type')
-        conditions.append('type = ?')
-        params.append(record_type)
-        filters['type'] = record_type
+        conditions.append('type IN (' + ', '.join('?' for _ in record_types) + ')')
+        params.extend(record_types)
+        filters['type'] = record_types[0] if len(record_types) == 1 else list(record_types)
     require_fields('publications', fields)
     where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
     row = _select('SELECT count(*) AS publication_count FROM publications' + where, tuple(params))[0]
     scope = 'stored publication rows' if has_years else 'every stored publication row'
     if paper_type is not None:
-        scope = f'stored {paper_type} papers'
+        scope = f'stored {paper_type} ' + ('records' if paper_type in {'book', 'thesis'} else 'papers')
     interval = ' in the requested years' if has_years else ''
     description = f'COUNT(*) over {scope}{interval}, including empty-title rows'
     return Evidence('calculation', row, description, filters)

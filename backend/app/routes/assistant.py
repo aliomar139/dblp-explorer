@@ -323,10 +323,13 @@ def _corpus_count_answer(year_from: int | None, year_to: int | None,
     evidence = tools.corpus_count(year_from, year_to, paper_type)
     count = int(evidence.row['publication_count'])
     interval = _year_phrase(year_from, year_to)
-    noun = f'{paper_type} paper' if paper_type else 'publication record'
+    if paper_type in ('book', 'thesis'):
+        noun = paper_type if count == 1 else {'book': 'books', 'thesis': 'theses'}[paper_type]
+    else:
+        noun = f"{f'{paper_type} paper' if paper_type else 'publication record'}{'s' if count != 1 else ''}"
     scope = '' if paper_type else ' across stored publication types'
     return _answer('answered',
-                   f"The active DBLP dataset contains {count:,} {noun}{'s' if count != 1 else ''}{interval}{scope}.",
+                   f"The active DBLP dataset contains {count:,} {noun}{interval}{scope}.",
                    calculations=[_calculation(evidence)])
 
 
@@ -1098,6 +1101,15 @@ def _execute_query_uncached(req: AssistantQueryRequest):
         if corpus_match:
             paper_type = corpus_match.group(1)
             return _corpus_count_answer(year_from, year_to, paper_type.lower() if paper_type else None)
+
+        typed_corpus_match = re.fullmatch(
+            r'how\s+many\s+(?:dblp\s+)?(books?|thesis|theses)'
+            r'(?:\s+does\s+' + dataset + r'\s+(?:have|contain)|'
+            r'(?:\s+(?:are|were)(?:\s+(?:there|published|stored))?)?(?:\s+in\s+' + dataset + r')?)'
+            + _YEAR_PHRASE + r'[?!.]*', author_question, re.I)
+        if typed_corpus_match:
+            paper_type = 'book' if typed_corpus_match.group(1).lower().startswith('book') else 'thesis'
+            return _corpus_count_answer(year_from, year_to, paper_type)
 
         author_match = re.search(
             r'^\s*(?:how\s+(?:many|much)\s+(?:papers|publications)\s+'

@@ -1170,6 +1170,49 @@ class IntelligenceAPI(TestCase):
             with self.subTest(question=question):
                 self.assertNotEqual(self.ask(question)['status'], 'answered')
 
+    def test_assistant_counts_books_and_theses(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("INSERT INTO publications VALUES "
+                       "(20, 2000, NULL, 'book', 'A book', NULL), "
+                       "(21, 2001, NULL, 'book', 'Another book', NULL), "
+                       "(22, 2001, NULL, 'incollection', 'A book chapter', NULL), "
+                       "(23, 2001, NULL, 'proceedings', 'Proceedings', NULL), "
+                       "(24, 2000, NULL, 'phdthesis', 'A PhD thesis', NULL), "
+                       "(25, 2001, NULL, 'mastersthesis', 'A master thesis', NULL)")
+
+        cases = (
+            ('How many books are there?',
+             'The active DBLP dataset contains 2 books.', 'book', 2, {'type': 'book'}),
+            ('How many books were published in 2001?',
+             'The active DBLP dataset contains 1 book in 2001.', 'book', 1,
+             {'type': 'book', 'year_from_inclusive': 2001, 'year_to_inclusive': 2001}),
+            ('How many books were published from 2000 to 2001?',
+             'The active DBLP dataset contains 2 books from 2000 to 2001.', 'book', 2,
+             {'type': 'book', 'year_from_inclusive': 2000, 'year_to_inclusive': 2001}),
+            ('How many theses are there?',
+             'The active DBLP dataset contains 2 theses.', 'thesis', 2,
+             {'type': ['phdthesis', 'mastersthesis']}),
+            ('How many theses were published in 2000?',
+             'The active DBLP dataset contains 1 thesis in 2000.', 'thesis', 1,
+             {'type': ['phdthesis', 'mastersthesis'], 'year_from_inclusive': 2000,
+              'year_to_inclusive': 2000}),
+            ('How many theses were published from 2000 to 2001?',
+             'The active DBLP dataset contains 2 theses from 2000 to 2001.', 'thesis', 2,
+             {'type': ['phdthesis', 'mastersthesis'], 'year_from_inclusive': 2000,
+              'year_to_inclusive': 2001}),
+        )
+        for question, expected, label, count, filters in cases:
+            with self.subTest(question=question):
+                answer = self.ask(question)
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['answer'], expected)
+                calculation = answer['calculations'][0]
+                self.assertIn(f'stored {label} records', calculation['description'])
+                self.assertEqual(calculation['filters'], filters)
+                self.assertEqual(calculation['result'], {'publication_count': count})
+
+        self.assertNotEqual(self.ask('How many PhD theses are there?')['status'], 'answered')
+
     def test_paper_count_of_a_venue(self):
         for question in ('How many papers did New Venue publish?', 'How many papers in New Venue?',
                          'How many papers were published in New Venue?', 'How many papers does New Venue have?'):
