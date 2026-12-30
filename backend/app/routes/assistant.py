@@ -1085,7 +1085,7 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                            calculations=[_calculation(evidence)])
 
         published_match = re.fullmatch(
-            rf'how\s+many\s+(?:authors|researchers)\s+published'
+            rf'how\s+many\s+(?:authors|researchers)\s+(?:have\s+)?published(?:\s+papers)?'
             rf'(?:\s+({_YEAR_FILTER}))?(?:\s+(?:in|at)\s+(.+?))?[?!.]*', author_question, re.I)
         if published_match and any(published_match.groups()):
             return _published_author_count_answer(*published_match.groups())
