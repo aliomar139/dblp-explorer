@@ -195,6 +195,27 @@ def publication_count(kind: EntityKind, entity_id: int,
     return Evidence('calculation', row, description, filters)
 
 
+def researcher_count(venue_id: int | None, year_from: int | None, year_to: int | None) -> Evidence:
+    require_fields('publication_authors', {'author_id', 'publication_id'})
+    require_fields('publications', {'publication_id', 'venue_id', 'year'})
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise ValueError('The starting year must not exceed the ending year')
+    clauses, params = [], []
+    filters = {'qualification': AUTHOR_IDENTITY_NOTE}
+    for column, value, key in [('p.venue_id = ?', venue_id, 'venue_id'),
+                               ('p.year >= ?', year_from, 'year_from_inclusive'),
+                               ('p.year <= ?', year_to, 'year_to_inclusive')]:
+        if value is not None:
+            clauses.append(column)
+            params.append(value)
+            filters[key] = value
+    where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
+    row = _select(
+        'SELECT count(DISTINCT pa.author_id) AS researcher_count FROM publication_authors pa '
+        'JOIN publications p ON p.publication_id=pa.publication_id' + where, tuple(params))[0]
+    return Evidence('calculation', row, 'Distinct author IDs on matching publications', filters)
+
+
 def corpus_count(year_from: int | None = None, year_to: int | None = None,
                  paper_type: str | None = None) -> Evidence:
     if year_from is not None and year_to is not None and year_from > year_to:

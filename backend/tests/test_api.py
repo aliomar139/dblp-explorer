@@ -1247,6 +1247,16 @@ class IntelligenceAPI(TestCase):
             self.assertEqual(answer['sources'][0]['href'], '/authors/3')
             self.assertEqual(answer['calculations'][0]['result']['coauthor_count'], 12)
 
+    def test_distinct_researchers_by_venue_and_year(self):
+        for question, n in [('How many researchers published in Test Journal?', 3),
+                            (f'How many authors published in {self.end}?', 2),
+                            (f'How many authors published in New Venue in {self.end}?', 1),
+                            ('How many researchers published in Empty Venue?', 0)]:
+            answer = self.ask(question)
+            self.assertEqual(answer['status'], 'answered', answer)
+            self.assertEqual(answer['calculations'][0]['result']['researcher_count'], n)
+        self.assertEqual(self.ask('How many authors published in Atlantis?')['status'], 'not_found')
+
     def test_assistant_coauthor_count_requires_one_author(self):
         solo = self.ask('How many coauthors does Solo Researcher have?')
         self.assertIn('0 distinct coauthors', solo['answer'])

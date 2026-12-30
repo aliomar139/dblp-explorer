@@ -1004,6 +1004,25 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             r'(?:(?:please\s+)?(?:tell|show)\s+me\s+|'
             r'(?:i\s+(?:would\s+like|want)\s+to\s+know\s+))', '', q, flags=re.I)
         dataset = r'(?:(?:the|this)\s+)?(?:(?:dblp\s+)?(?:database|dataset|corpus)|dblp)'
+        researchers = re.fullmatch(
+            r'how\s+many\s+(?:authors|researchers)\s+published'
+            rf'(?:\s+(?P<period>{_YEAR_FILTER})|\s+in\s+(?P<venue>.+?)(?P<years>{_YEAR_PHRASE}))[?!.]*',
+            author_question, re.I)
+        if researchers:
+            start, end = _year_bounds(researchers.group('period') or researchers.group('years'))
+            venue = None
+            if researchers.group('venue'):
+                venues, error = _resolve('venue', researchers.group('venue').strip('“”" '))
+                if error:
+                    return error
+                venue = venues[0]
+            evidence = tools.researcher_count(int(venue.row['venue_id']) if venue else None, start, end)
+            count = _counted(int(evidence.row['researcher_count']), 'distinct researcher')
+            location = f" in {venue.row['name']}" if venue else ''
+            return _answer('answered', f'{count} published{location}{_year_phrase(start, end)} in DBLP. '
+                           'Author names may group homonyms.',
+                           sources=[_source(venue)] if venue else [], calculations=[_calculation(evidence)])
+
         entity_match = re.fullmatch(
             r'how\s+many\s+(?:dblp\s+)?(authors|researchers|venues|topics)'
             r'(?:\s+does\s+' + dataset + r'\s+(?:have|contain)|'
