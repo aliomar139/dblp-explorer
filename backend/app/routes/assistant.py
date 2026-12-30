@@ -807,7 +807,9 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             return _answer('answered', text, sources=[topic_source, *samples],
                            calculations=[_calculation(evidence)])
 
-        exact_paper = re.search(r'\b(?:paper|publication)\s+(?:titled|called)\s+[\"“](.+?)[\"”]\s*\??$', q, re.I)
+        author_question = re.fullmatch(
+            r'(?:who\s+wrote|who\s+are\s+the\s+authors\s+of)\s+["“](.+?)["”]\s*\??', q, re.I)
+        exact_paper = author_question or re.search(r'\b(?:paper|publication)\s+(?:titled|called)\s+[\"“](.+?)[\"”]\s*\??$', q, re.I)
         if exact_paper:
             found = tools.exact_title(exact_paper.group(1))
             if not found:
@@ -822,6 +824,15 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 return _answer('ambiguous', f'Multiple DBLP records have the exact title {found[0].row["title"]}.',
                                sources=[_source(item) for item in found[:10]], code='duplicate_exact_title')
             source = _source(found[0])
+            if author_question:
+                authors = tools.paper_authors(source['id'])
+                if not authors:
+                    return _answer('not_found', 'DBLP lists no authors for this paper.', sources=[source])
+                total = authors[0].row['total']
+                names = ', '.join(author.row['name'] for author in authors)
+                label = f'Authors (showing {len(authors)} of {total})' if total > len(authors) else 'Authors'
+                return _answer('answered', f"{source['title']} — {label}: {names}",
+                               sources=[source] + [_source(author) for author in authors])
             return _answer('answered', f"Found the DBLP record: {source['title']}.", sources=[source])
 
         venue_count_match = re.fullmatch(

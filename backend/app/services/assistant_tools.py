@@ -526,6 +526,17 @@ def author_collaborators(author_id: int, limit: int = 10, *,
                     filters)
 
 
+def paper_authors(publication_id: int) -> list[Evidence]:
+    """Return up to ten author records with the full count, in name order."""
+    require_fields('publication_authors', {'publication_id', 'author_id'})
+    require_fields('authors', {'author_id', 'name'})
+    rows = _select(
+        'SELECT a.author_id, a.name, count(*) OVER () AS total '
+        'FROM authors a JOIN publication_authors pa ON a.author_id=pa.author_id '
+        'WHERE pa.publication_id=? ORDER BY a.name, a.author_id LIMIT 10', (publication_id,))
+    return [Evidence('author', row) for row in rows]
+
+
 def exact_title(title: str) -> list[Evidence]:
     """Look up an exact stored title without silently promoting fuzzy matches."""
     if not title.strip() or len(title) > 500:

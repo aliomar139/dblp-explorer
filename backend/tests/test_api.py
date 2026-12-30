@@ -527,6 +527,29 @@ class IntelligenceAPI(TestCase):
     def ask(self, question):
         return self.client.post('/api/assistant/query', json={'query': question}).json()
 
+    def test_paper_authors(self):
+        title = 'Cybersecurity Intrusion Detection Systems'
+        for prefix in ('Who wrote', 'Who are the authors of'):
+            result = self.ask(f'{prefix} "{title}"?')
+            self.assertEqual(result['status'], 'answered', result)
+            self.assertIn('New Researcher', result['answer'])
+            self.assertIn('Same Name', result['answer'])
+            self.assertEqual([s['href'] for s in result['sources']], ['/papers/4', '/authors/3', '/authors/1'])
+
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute("INSERT INTO publications SELECT 99, year, venue_id, type, title, 'dup' "
+                       "FROM publications WHERE publication_id=1")
+            db.execute("INSERT INTO authors SELECT i, 'Writer ' || i FROM range(10, 20) r(i)")
+            db.execute("INSERT INTO publication_authors SELECT 4, i FROM range(10, 20) r(i)")
+        for name in ('Missing Paper', 'Quantum Algorithms and Large Language Models'):
+            lookup = self.ask(f'Find paper titled "{name}"')
+            result = self.ask(f'Who wrote "{name}"?')
+            for field in ('status', 'answer', 'sources'):
+                self.assertEqual(result[field], lookup[field])
+        result = self.ask(f'Who wrote "{title}"?')
+        self.assertIn('10 of 12', result['answer'])
+        self.assertEqual(len(result['sources']), 11)
+
     def test_assistant_tries_accents_only_after_exact_names(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
             db.execute("INSERT INTO authors VALUES (20, 'M. Tamer Özsu'), (21, 'Fatma Özcan'), (22, 'Fatma Ozcan')")
