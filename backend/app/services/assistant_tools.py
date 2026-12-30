@@ -229,17 +229,33 @@ def corpus_count(year_from: int | None = None, year_to: int | None = None,
     return Evidence('calculation', row, description, filters)
 
 
-def author_venue_count(author_id: int) -> Evidence:
+def author_venue_count(author_id: int, *, year_from: int | None = None,
+                       year_to: int | None = None) -> Evidence:
     """Count each known publication venue once for a resolved author."""
     require_fields('publication_authors', {'publication_id', 'author_id'})
     require_fields('publications', {'publication_id', 'venue_id'})
+    filters = {'author_id': author_id, 'qualification': AUTHOR_IDENTITY_NOTE}
+    params = [author_id]
+    where = 'WHERE pa.author_id=? AND p.venue_id IS NOT NULL'
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise ValueError('The starting year must not exceed the ending year')
+    if year_from is not None or year_to is not None:
+        require_fields('publications', {'year'})
+    if year_from is not None:
+        where += ' AND p.year >= ?'
+        params.append(year_from)
+        filters['year_from_inclusive'] = year_from
+    if year_to is not None:
+        where += ' AND p.year <= ?'
+        params.append(year_to)
+        filters['year_to_inclusive'] = year_to
     row = _select(
         'SELECT count(DISTINCT p.venue_id) AS venue_count '
         'FROM publication_authors pa JOIN publications p ON p.publication_id=pa.publication_id '
-        'WHERE pa.author_id=? AND p.venue_id IS NOT NULL', (author_id,))[0]
+         + where, tuple(params))[0]
     return Evidence('calculation', row,
                     'Distinct non-null venue IDs on publications by the resolved author',
-                    {'author_id': author_id, 'qualification': AUTHOR_IDENTITY_NOTE})
+                    filters)
 
 
 def entity_count(kind: EntityKind | Literal['topic']) -> Evidence:
