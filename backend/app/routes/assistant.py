@@ -391,7 +391,7 @@ def _years_joined(years: list[int]) -> str:
 
 
 def _most_papers_year_answer(subject: tools.Evidence | None, year_from: int | None,
-                             year_to: int | None) -> AssistantQueryResponse:
+                             year_to: int | None, fewest: bool = False) -> AssistantQueryResponse:
     kind = subject.kind if subject else None
     entity_id = int(subject.row[f'{kind}_id']) if subject else None
     evidence = tools.publication_trend(year_from, year_to, kind, entity_id)
@@ -399,20 +399,23 @@ def _most_papers_year_answer(subject: tools.Evidence | None, year_from: int | No
     if not rows:
         return _answer('insufficient_evidence', 'No dated publication records match those filters.',
                        code='empty_result')
-    highest = max(int(row['publication_count']) for row in rows)
-    years = [int(row['year']) for row in rows if int(row['publication_count']) == highest]
+    count = (min if fewest else max)(int(row['publication_count']) for row in rows)
+    years = [int(row['year']) for row in rows if int(row['publication_count']) == count]
     interval = _year_phrase(year_from, year_to)
-    noun = _counted(highest, 'publication record')
+    noun = _counted(count, 'publication record')
+    degree = 'fewest' if fewest else 'most'
     if subject:
         text = (f"The {'years' if len(years) > 1 else 'year'} in which {subject.row['name']} published "
-                f"the most DBLP publication records{interval} {'are' if len(years) > 1 else 'is'} "
+                f"the {degree} DBLP publication records{interval} {'are' if len(years) > 1 else 'is'} "
                 f"{_years_joined(years)}, with {noun}{' each' if len(years) > 1 else ''}.")
         sources = [_source(subject)]
     else:
-        text = (f"The {'years' if len(years) > 1 else 'year'} with the most DBLP publication records{interval} "
+        text = (f"The {'years' if len(years) > 1 else 'year'} with the {degree} DBLP publication records{interval} "
                 f"{'are' if len(years) > 1 else 'is'} {_years_joined(years)}, "
                 f"with {noun}{' each' if len(years) > 1 else ''}.")
         sources = None
+    if fewest:
+        text += ' Only years with papers are counted.'
     if kind == 'author':
         text += ' Author names may group homonyms.'
     return _answer('answered', text, sources=sources, calculations=[_calculation(evidence)])
@@ -771,8 +774,8 @@ def _execute_query_uncached(req: AssistantQueryRequest):
         most_year = re.fullmatch(
             r'\s*(?:in\s+|during\s+)?(?:which|what)\s+year\s+'
             r'(?:(?:did\s+(?P<subject>.+?)\s+(?:publish|have)|had|has|saw|has\s+seen)\s+'
-            r'(?:the\s+)?most\s+(?:papers?|publications?)'
-            r'|were\s+the\s+most\s+(?:papers|publications)\s+published)'
+            r'(?:the\s+)?(?P<degree>most|fewest|least)\s+(?:papers?|publications?)'
+            r'|were\s+the\s+(?P<passive_degree>most|fewest|least)\s+(?:papers|publications)\s+published)'
             + _YEAR_PHRASE + r'[?!.]*\s*$', q, re.I)
         if most_year:
             subject = None
@@ -783,7 +786,8 @@ def _execute_query_uncached(req: AssistantQueryRequest):
                 if error:
                     return error
                 subject = found[0]
-            return _most_papers_year_answer(subject, year_from, year_to)
+            degree = most_year['degree'] or most_year['passive_degree']
+            return _most_papers_year_answer(subject, year_from, year_to, fewest=degree.lower() != 'most')
 
         topic_match = re.search(r'\btitle[- ]based project classification\s*(?:for\s+)?(?:topic\s+)?[:=]?\s*[\"“]?(.+?)[\"”]?[?!.]*$', q, re.I)
         if topic_match:
