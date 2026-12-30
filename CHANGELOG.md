@@ -144,6 +144,10 @@ Thank you to everyone who contributed to this version.
 - The buttons and checkboxes of the Topics page are left out when you print it (#301).
 - The assistant lists the main venues of a researcher, also in certain years (#324).
 - The assistant understands "How many papers has … published in VLDB?" and "Papers by … in VLDB" (#325), and "How many papers does … have with …?" (#326).
+- The assistant understands "Compare … with …" and "… vs …" (#328).
+- The assistant lists the newest papers of a researcher in certain years (#329) and the first and oldest papers of a venue (#333).
+- The assistant counts the researchers of a venue or of certain years (#330), the coauthors of a researcher in certain years (#331) and the venues of a researcher (#332).
+- Tests for the text and the names of exported CSV files (#58).
 
 To get the new and corrected topics in a database you already have, run `python scripts/build_sample.py`, or `python scripts/build_intelligence_tables.py` for a full one.
 
