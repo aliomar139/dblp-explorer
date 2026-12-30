@@ -849,7 +849,7 @@ def _execute_query_uncached(req: AssistantQueryRequest):
 
         oldest_match = re.fullmatch(
             r'(?:(?:what (?:is|was|are|were)|show|list)\s+)?(?:the\s+)?(?:first|oldest)\s+'
-            r'(?:paper|publication)(s)?\s+(by|in)\s+(.+?)[?!.]*', q, re.I)
+            r'(?:paper|publication)(s)?\s+(by|in)\s+(.+?)' + _YEAR_PHRASE + r'[?!.]*', q, re.I)
         if oldest_match:
             preposition = oldest_match.group(2).lower()
             kind = 'venue' if preposition == 'in' else 'author'
@@ -859,15 +859,18 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             subject = subjects[0]
             first_year_only = not oldest_match.group(1)
             lookup = tools.oldest_venue_publications if kind == 'venue' else tools.oldest_author_publications
-            evidence = lookup(int(subject.row[f'{kind}_id']), first_year_only=first_year_only)
+            start, end = _year_bounds(q[oldest_match.end(3):])
+            evidence = lookup(int(subject.row[f'{kind}_id']), first_year_only=first_year_only,
+                              year_from=start, year_to=end)
+            interval = _year_phrase(start, end)
             papers = evidence.row['publications']
             if not papers:
                 return _answer('insufficient_evidence',
-                               f"No dated DBLP publication record was found for {subject.row['name']}.",
+                               f"No dated DBLP publication record was found for {subject.row['name']}{interval}.",
                                sources=[_source(subject)], calculations=[_calculation(evidence)],
                                code=f'no_dated_{kind}_publications')
             label = 'Papers in the earliest recorded year' if first_year_only else 'Oldest DBLP papers'
-            lines = [f"{label} {preposition} {subject.row['name']}, up to ten (records without a year are excluded):"]
+            lines = [f"{label} {preposition} {subject.row['name']}{interval}, up to ten (records without a year are excluded):"]
             sources = [_source(subject)]
             for i, paper in enumerate(papers, 1):
                 source = _source(tools.Evidence('paper', paper))

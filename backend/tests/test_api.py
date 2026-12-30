@@ -1794,6 +1794,16 @@ class IntelligenceAPI(TestCase):
                         self.assertEqual(answer[field], expected[field], question)
         self.assertEqual(self.ask('What is the newest paper?')['limitation_code'], 'no_supported_route')
 
+    def test_oldest_periods(self):
+        for prompt, ids in [(f'Oldest papers by New Researcher since {self.end + 1}', [6, 7]),
+                            (f'First paper by New Researcher since {self.end}', [4, 5]),
+                            (f'Oldest papers in Test Journal in {self.end}', [4]),
+                            (f'Oldest papers in Test Journal from {self.start} to {self.end}', [3, 4])]:
+            result = self.ask(prompt)
+            self.assertEqual(result['status'], 'answered', result)
+            self.assertEqual([x['id'] for x in result['sources'][1:]], ids)
+            self.assertIn(prompt.split()[-1], result['answer'])
+
     def test_first_and_oldest_papers(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
             db.executemany("INSERT INTO publications VALUES (?, ?, 1, 'article', ?, ?)",
