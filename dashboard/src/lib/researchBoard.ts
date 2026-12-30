@@ -79,10 +79,33 @@ export function removeBoardItem(key: string) {
   return next
 }
 
-export function clearBoard() {
+export function clearBoard(): BoardItem[] {
+  const removed = [...readBoard()]
   memoryBoard = []
   try { sessionStorage.removeItem(STORAGE_KEY) } catch {}
   window.dispatchEvent(new Event(BOARD_EVENT))
+  return removed
+}
+
+export function restoreBoardItems(items: BoardItem[]): BoardItem[] {
+  const current = readBoard()
+  if (!items.length) return current
+  const currentByKey = new Map(current.map(item => [item.key, item]))
+  const seen = new Set<string>()
+  const next: BoardItem[] = []
+  for (const item of items) {
+    if (seen.has(item.key)) continue
+    seen.add(item.key)
+    next.push(currentByKey.get(item.key) ?? item)
+  }
+  for (const item of current) {
+    if (seen.has(item.key)) continue
+    seen.add(item.key)
+    next.push(item)
+  }
+  writeStoredValue(next)
+  window.dispatchEvent(new Event(BOARD_EVENT))
+  return next
 }
 
 export { BOARD_EVENT }
