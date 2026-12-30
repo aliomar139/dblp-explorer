@@ -448,28 +448,31 @@ def _collaborator_answer(name: str, *, count_only: bool = False,
 
 
 def _newest_papers_answer(subject: tools.Evidence, *, year_from: int | None = None,
-                          year_to: int | None = None) -> AssistantQueryResponse:
+                          year_to: int | None = None, venue: tools.Evidence | None = None) -> AssistantQueryResponse:
+    location = f" in {venue.row['name']}" if venue else ''
+    subject_sources = [_source(subject)] + ([_source(venue)] if venue else [])
     interval = _year_phrase(year_from, year_to)
     if subject.kind == 'venue':
         evidence = tools.newest_venue_publications(int(subject.row['venue_id']), year_from=year_from, year_to=year_to)
         preposition = 'in'
     else:
-        evidence = tools.newest_author_publications(int(subject.row['author_id']), year_from=year_from, year_to=year_to)
+        evidence = tools.newest_author_publications(int(subject.row['author_id']), year_from=year_from, year_to=year_to,
+                                                   venue_id=int(venue.row['venue_id']) if venue else None)
         preposition = 'by'
     papers = evidence.row['publications']
     if not papers:
         return _answer('insufficient_evidence',
-                       f"No dated DBLP publication record was found for {subject.row['name']}{interval}, so the newest papers cannot be listed.",
-                       sources=[_source(subject)], calculations=[_calculation(evidence)],
+                       f"No dated DBLP publication record was found for {subject.row['name']}{location}{interval}, so the newest papers cannot be listed.",
+                       sources=subject_sources, calculations=[_calculation(evidence)],
                        code=f'no_dated_{subject.kind}_publications')
     sources = [_source(tools.Evidence('paper', paper)) for paper in papers]
-    lines = [f"Newest DBLP papers {preposition} {subject.row['name']}{interval}, up to {evidence.filters['limit']} (records without a year are excluded):"]
+    lines = [f"Newest DBLP papers {preposition} {subject.row['name']}{location}{interval}, up to {evidence.filters['limit']} (records without a year are excluded):"]
     lines.extend(f"{i}. {source['title']} ({paper['year']})"
                  for i, (source, paper) in enumerate(zip(sources, papers), 1))
     lines.append('DBLP stores the year, not the order of publications within that year.')
     if subject.kind == 'author':
         lines[-1] += ' Author names may group homonyms.'
-    return _answer('answered', '\n'.join(lines), sources=[_source(subject), *sources],
+    return _answer('answered', '\n'.join(lines), sources=[*subject_sources, *sources],
                    calculations=[_calculation(evidence)])
 
 
@@ -891,11 +894,22 @@ def _execute_query_uncached(req: AssistantQueryRequest):
         if latest_paper_match:
             author_name = re.sub(r"['’]s$", '', latest_paper_match['author'].strip()).strip('"“” ')
             authors, error = _resolve('author', author_name)
+            venue = None
+            if not authors and papers_by_match and papers_by_match['list']:
+                pair = re.fullmatch(r'(.+?)\s+in\s+(.+)', author_name, re.I)
+                if pair:
+                    authors, error = _resolve('author', pair.group(1).strip('“”" '))
+                    if error:
+                        return error
+                    venues, error = _resolve('venue', pair.group(2).strip('“”" '))
+                    if error:
+                        return error
+                    venue = venues[0]
             if error:
                 return error
             if papers_by_match and papers_by_match['list']:
                 start, end = _year_bounds(q[papers_by_match.end('author'):])
-                return _newest_papers_answer(authors[0], year_from=start, year_to=end)
+                return _newest_papers_answer(authors[0], year_from=start, year_to=end, venue=venue)
             author_source = _source(authors[0])
             evidence = tools.latest_author_publications(int(authors[0].row['author_id']))
             papers = evidence.row['publications']

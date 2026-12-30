@@ -702,7 +702,8 @@ def newest_venue_publications(venue_id: int, limit: int = 10, *,
 
 
 def newest_author_publications(author_id: int, limit: int = 10, *,
-                               year_from: int | None = None, year_to: int | None = None) -> Evidence:
+                               year_from: int | None = None, year_to: int | None = None,
+                               venue_id: int | None = None) -> Evidence:
     """List the newest dated papers of an exact author ID in the requested period."""
     if year_from is not None and year_to is not None and year_from > year_to:
         raise ValueError('The starting year must not exceed the ending year')
@@ -713,6 +714,11 @@ def newest_author_publications(author_id: int, limit: int = 10, *,
                'qualification': AUTHOR_IDENTITY_NOTE}
     where = 'WHERE pa.author_id=? AND p.year IS NOT NULL'
     params = [author_id]
+    if venue_id is not None:
+        require_fields('publications', {'venue_id'})
+        where += ' AND p.venue_id=?'
+        params.append(venue_id)
+        filters['venue_id'] = venue_id
     if year_from is not None:
         where += ' AND p.year >= ?'
         params.append(year_from)

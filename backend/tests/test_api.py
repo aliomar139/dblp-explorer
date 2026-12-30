@@ -1718,6 +1718,18 @@ class IntelligenceAPI(TestCase):
                 for field in ('status', 'answer', 'sources', 'calculations'):
                     self.assertEqual(answer[field], expected[field], question)
 
+    def test_newest_author_in_venue(self):
+        for period, ids in [('', [7, 6, 5]), (f' since {self.end + 1}', [7, 6])]:
+            result = self.ask(f'Newest papers by New Researcher in New Venue{period}?')
+            self.assertEqual(result['status'], 'answered', result)
+            self.assertEqual([s['href'] for s in result['sources']],
+                             ['/authors/3', '/venues/2', *(f'/papers/{i}' for i in ids)])
+        for prompt, missing in [('Newest papers by Unknown Person in New Venue', 'Unknown Person'),
+                                ('Newest papers by New Researcher in Atlantis', 'Atlantis')]:
+            result = self.ask(prompt)
+            self.assertEqual(result['status'], 'not_found')
+            self.assertIn(missing, result['answer'])
+
     def test_newest_author_papers_filter_by_year(self):
         for period, label, ids in (
             (f'in {self.end}', f'in {self.end}', [4, 5]),
