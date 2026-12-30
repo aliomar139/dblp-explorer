@@ -623,29 +623,48 @@ def planned_database_query(plan: dict[str, Any]) -> Evidence:
     )
 
 
-def oldest_venue_publications(venue_id: int, *, first_year_only: bool = False) -> Evidence:
+def _oldest_period(year_from: int | None, year_to: int | None) -> tuple[str, list[int], dict]:
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise ValueError('The starting year must not exceed the ending year')
+    where, params, filters = '', [], {}
+    if year_from is not None:
+        where += ' AND year >= ?'
+        params.append(year_from)
+        filters['year_from_inclusive'] = year_from
+    if year_to is not None:
+        where += ' AND year <= ?'
+        params.append(year_to)
+        filters['year_to_inclusive'] = year_to
+    return where, params, filters
+
+
+def oldest_venue_publications(venue_id: int, *, first_year_only: bool = False,
+                              year_from: int | None = None, year_to: int | None = None) -> Evidence:
     """Return up to ten dated papers from a venue, optionally restricted to its earliest year."""
     require_fields('publications', {'publication_id', 'db_key', 'title', 'year', 'venue_id'})
+    period, params, filters = _oldest_period(year_from, year_to)
     earliest = 'QUALIFY year = min(year) OVER () ' if first_year_only else ''
     rows = _select(
         'SELECT publication_id, db_key, title, year FROM publications '
-        'WHERE venue_id=? AND year IS NOT NULL ' + earliest +
-        'ORDER BY year, publication_id LIMIT 10', (venue_id,))
+        'WHERE venue_id=? AND year IS NOT NULL' + period + ' ' + earliest +
+        'ORDER BY year, publication_id LIMIT 10', (venue_id, *params))
     return Evidence('oldest_venue_publications', {'publications': rows},
                     'Dated records for the exact venue ID in ascending year and publication ID order',
-                    {'venue_id': venue_id, 'year_nulls': 'excluded', 'first_year_only': first_year_only, 'limit': 10})
+                    {'venue_id': venue_id, 'year_nulls': 'excluded', 'first_year_only': first_year_only, 'limit': 10, **filters})
 
 
-def oldest_author_publications(author_id: int, *, first_year_only: bool = False) -> Evidence:
+def oldest_author_publications(author_id: int, *, first_year_only: bool = False,
+                              year_from: int | None = None, year_to: int | None = None) -> Evidence:
     """Return up to ten dated papers, preserving ties within the earliest year."""
     require_fields('publication_authors', {'publication_id', 'author_id'})
     require_fields('publications', {'publication_id', 'db_key', 'title', 'year'})
+    period, params, filters = _oldest_period(year_from, year_to)
     earliest = 'QUALIFY p.year = min(p.year) OVER () ' if first_year_only else ''
     rows = _select(
         'SELECT DISTINCT p.publication_id, p.db_key, p.title, p.year '
         'FROM publication_authors pa JOIN publications p ON p.publication_id=pa.publication_id '
-        'WHERE pa.author_id=? AND p.year IS NOT NULL ' + earliest +
-        'ORDER BY p.year, p.publication_id LIMIT 10', (author_id,))
+        'WHERE pa.author_id=? AND p.year IS NOT NULL' + period + ' ' + earliest +
+        'ORDER BY p.year, p.publication_id LIMIT 10', (author_id, *params))
     return Evidence('oldest_author_publications', {'publications': rows},
                     'Dated records for the exact author ID in ascending year and publication ID order',
                     {'author_ids': [author_id], 'year_nulls': 'excluded', 'first_year_only': first_year_only,
