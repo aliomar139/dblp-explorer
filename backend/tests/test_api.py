@@ -1084,6 +1084,16 @@ class IntelligenceAPI(TestCase):
         # A total is a count of stored records, including equal names and unused venues.
         self.assertEqual((overview['total_authors'], overview['total_venues']), (5, 3))
 
+    def test_publication_question_variants(self):
+        for scope in ('in Test Journal', f'in {self.end}', f'in Test Journal in {self.end}'):
+            expected = self.ask(f'How many authors published {scope}?')
+            for verb in ('have published', 'published papers', 'have published papers'):
+                answer = self.ask(f'How many researchers {verb} {scope}?')
+                self.assertEqual(answer['status'], 'answered', answer)
+                self.assertEqual(answer['calculations'], expected['calculations'])
+        answer = self.ask('How many papers have been published in Test Journal?')
+        self.assertNotIn('author_count', str(answer.get('calculations')))
+
     def test_assistant_counts_distinct_authors_published_in_a_venue(self):
         # Two authors share a name, and the same author appears on several papers.
         profile = self.get('/api/venues/1')
