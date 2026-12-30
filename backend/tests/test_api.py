@@ -712,6 +712,31 @@ class IntelligenceAPI(TestCase):
 
         self.assertEqual(self.ask('Which year did Atlantis publish the most papers?')['status'], 'not_found')
 
+    def test_assistant_answers_which_year_had_the_fewest_papers(self):
+        most = self.ask('Which year had the most papers?')
+        self.assertEqual(most['answer'],
+                         f'The year with the most DBLP publication records is {self.end}, with 2 publication records.')
+        fewest = self.ask('Which year had the fewest papers?')
+        self.assertEqual(fewest['answer'],
+                         f'The years with the fewest DBLP publication records are 2000, {self.start - 1}, {self.start}, '
+                         f'{self.start + 1}, {self.end + 1} and {self.end + 2}, with 1 publication record each. '
+                         'Only years with papers are counted.')
+        self.assertEqual(self.ask('Which year had the least papers?')['answer'],
+                         fewest['answer'])
+        self.assertEqual(self.ask('In which year were the fewest papers published?')['answer'],
+                         fewest['answer'])
+        researcher = self.ask('Which year did New Researcher publish the fewest papers?')
+        self.assertEqual(researcher['status'], 'answered', researcher)
+        self.assertIn(f'{self.end + 1} and {self.end + 2}, with 1 publication record each', researcher['answer'])
+        venue = self.ask('Which year did Test Journal publish the least papers?')
+        self.assertEqual(venue['status'], 'answered', venue)
+        self.assertIn('2000', venue['answer'])
+        self.assertIn('Only years with papers are counted.', venue['answer'])
+        ranged = self.ask('Which year had the fewest papers from 2000 to 2005?')
+        self.assertEqual(ranged['answer'],
+                         'The year with the fewest DBLP publication records from 2000 to 2005 is 2000, '
+                         'with 1 publication record. Only years with papers are counted.')
+
     def test_dashed_year_ranges_match_explicit_ranges(self):
         for question in ('How many papers in Test Journal', 'Top venues'):
             expected = self.ask(question + ' from 2000 to 2005?')
