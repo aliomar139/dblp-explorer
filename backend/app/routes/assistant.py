@@ -808,29 +808,32 @@ def _execute_query_uncached(req: AssistantQueryRequest):
             return error or _newest_papers_answer(venues[0], year_from=start, year_to=end)
 
         oldest_match = re.fullmatch(
-            r'(?:(?:what (?:is|are)|show|list)\s+)?(?:the\s+)?(?:first|oldest)\s+'
-            r'(?:paper|publication)(s)?\s+by\s+(.+?)[?!.]*', q, re.I)
+            r'(?:(?:what (?:is|are|was)|show|list)\s+)?(?:the\s+)?(?:first|oldest)\s+'
+            r'(?:paper|publication)(s)?\s+(by|in)\s+(.+?)[?!.]*', q, re.I)
         if oldest_match:
-            authors, error = _resolve('author', oldest_match.group(2).strip('"“” '))
+            kind = 'venue' if oldest_match.group(2).lower() == 'in' else 'author'
+            subjects, error = _resolve(kind, oldest_match.group(3).strip('"“” '))
             if error:
                 return error
-            author = authors[0]
+            subject = subjects[0]
             first_year_only = not oldest_match.group(1)
-            evidence = tools.oldest_author_publications(int(author.row['author_id']), first_year_only=first_year_only)
+            lookup = tools.oldest_venue_publications if kind == 'venue' else tools.oldest_author_publications
+            evidence = lookup(int(subject.row[f'{kind}_id']), first_year_only=first_year_only)
             papers = evidence.row['publications']
             if not papers:
                 return _answer('insufficient_evidence',
-                               f"No dated DBLP publication record was found for {author.row['name']}.",
-                               sources=[_source(author)], calculations=[_calculation(evidence)],
-                               code='no_dated_author_publications')
+                               f"No dated DBLP publication record was found for {subject.row['name']}.",
+                               sources=[_source(subject)], calculations=[_calculation(evidence)],
+                               code=f'no_dated_{kind}_publications')
             label = 'Papers in the earliest recorded year' if first_year_only else 'Oldest DBLP papers'
-            lines = [f"{label} by {author.row['name']}, up to ten (records without a year are excluded):"]
-            sources = [_source(author)]
+            lines = [f"{label} {oldest_match.group(2).lower()} {subject.row['name']}, up to ten (records without a year are excluded):"]
+            sources = [_source(subject)]
             for i, paper in enumerate(papers, 1):
                 source = _source(tools.Evidence('paper', paper))
                 sources.append(source)
                 lines.append(f"{i}. {source['title']} ({paper['year']})")
-            lines.append('DBLP stores the year, not the order within it. Author names may group homonyms.')
+            note = 'DBLP stores the year, not the order within it.'
+            lines.append(note + (' Author names may group homonyms.' if kind == 'author' else ''))
             return _answer('answered', '\n'.join(lines), sources=sources, calculations=[_calculation(evidence)])
 
         papers_by_match = re.search(

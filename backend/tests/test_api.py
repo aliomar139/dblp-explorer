@@ -1688,6 +1688,18 @@ class IntelligenceAPI(TestCase):
         self.assertEqual(self.ask('First paper by Undated Only')['status'], 'insufficient_evidence')
         self.assertEqual(self.ask('Oldest papers by Unknown Author')['status'], 'not_found')
 
+    def test_oldest_venue_records(self):
+        with duckdb.connect(str(self.use_fixture_copy())) as db:
+            db.execute('UPDATE publications SET year=2000 WHERE publication_id=2')
+        for prompt, ids in [('First paper', [1, 2]), ('Oldest papers', [1, 2, 3, 4])]:
+            result = self.ask(f'{prompt} in Test Journal?')
+            self.assertEqual(result['status'], 'answered', result)
+            self.assertEqual([s['href'] for s in result['sources']],
+                             ['/venues/1', *(f'/papers/{i}' for i in ids)])
+        self.assertEqual(self.ask('First paper in Empty Venue')['status'], 'insufficient_evidence')
+        self.assertEqual(self.ask('What was the first paper by New Researcher?')['answer'],
+                         self.ask('What is the first paper by New Researcher?')['answer'])
+
     def test_assistant_does_not_list_undated_papers_as_the_newest(self):
         with duckdb.connect(str(self.use_fixture_copy())) as db:
             db.execute("INSERT INTO authors VALUES (20, 'Undated Only')")

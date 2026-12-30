@@ -564,6 +564,19 @@ def planned_database_query(plan: dict[str, Any]) -> Evidence:
     )
 
 
+def oldest_venue_publications(venue_id: int, *, first_year_only: bool = False) -> Evidence:
+    require_fields('publications', {'publication_id', 'db_key', 'title', 'year', 'venue_id'})
+    earliest = 'QUALIFY year = min(year) OVER () ' if first_year_only else ''
+    rows = _select(
+        'SELECT publication_id, db_key, title, year FROM publications '
+        'WHERE venue_id=? AND year IS NOT NULL ' + earliest +
+        'ORDER BY year, publication_id LIMIT 10', (venue_id,))
+    return Evidence('oldest_venue_publications', {'publications': rows},
+                    'Dated records for the exact venue in ascending year and publication ID order',
+                    {'venue_id': venue_id, 'year_nulls': 'excluded', 'first_year_only': first_year_only,
+                     'limit': 10})
+
+
 def oldest_author_publications(author_id: int, *, first_year_only: bool = False) -> Evidence:
     """Return up to ten dated papers, preserving ties within the earliest year."""
     require_fields('publication_authors', {'publication_id', 'author_id'})
